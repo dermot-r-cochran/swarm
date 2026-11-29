@@ -18,6 +18,7 @@ import hashlib
 import inspect
 import json
 import random
+import sqlite3
 from fractions import Fraction
 from pathlib import Path
 
@@ -302,9 +303,9 @@ def test_an_impostor_using_an_enrolled_id_is_bounded_by_the_cap_and_by_ground_tr
 def test_no_method_takes_a_figure_a_vouch_or_a_count():
     public = {n for n, _ in inspect.getmembers(en.SourceLedger) if not n.startswith("_")}
     writers = {"enrol", "declare_group", "revoke", "record_ground_truth", "record_consistency",
-               "record_behaviour", "record_timeliness"}
-    readers = {"entries", "is_enrolled", "is_revoked", "verifier", "is_verified", "trust",
-               "weight", "group", "facet", "facets"}
+               "record_behaviour", "record_timeliness", "attach_verifier", "close"}
+    readers = {"entries", "is_enrolled", "is_revoked", "verifier", "awaits_verifier",
+               "is_verified", "trust", "weight", "group", "facet", "facets"}
     assert public == writers | readers
     for name in writers:
         params = set(inspect.signature(getattr(en.SourceLedger, name)).parameters)
@@ -828,3 +829,175 @@ def test_revocation_changes_no_belief_and_lists_those_resting_on_the_node():
     assert hub.memory.get_belief(belief_id) == before
     assert hub.resting_on("edge-a") == [belief_id]
     assert not hub.receive(_packet("edge-a"))
+
+
+# --- the author's rulings of 29 November 2026 on ADR-0007 sections 7 and 8 ----
+
+
+def _counts_against(item):
+    """Route rule: the same comparison, read as counting against the belief."""
+    rose = en.p95_rose(item)
+    return None if rose is None else not rose
+
+
+def _two_beliefs_in_turn(first_direction, second_direction):
+    """edge-a's evidence admitted on one belief, then, a round later, on another.
+
+    The beliefs are taken in id order, so the first admitted has the lower id:
+    an order by id and an order by recency then disagree.
+    """
+    hub, spare = _hub(["edge-a"])
+    second = Belief("p95 regressed again", BeliefType.THEORY, 0.5, "checkout")
+    hub.memory.add_belief(second)
+    low, high = sorted([spare, second.id])
+    for n, (belief_id, direction) in enumerate(
+        [(low, first_direction), (high, second_direction)]
+    ):
+        hub.routes = [en.Route(KIND, belief_id, direction)]
+        hub.receive(_packet("edge-a", _distinct_report(f"turn-{n}")))
+        (outcome,) = hub.close_round()
+        assert outcome.revised
+    return hub, low, high
+
+
+def test_review_lists_the_beliefs_a_source_touched_most_recent_first():
+    """ADR-0007 s. 8: "Every belief ... is listed for that review, most recent first"."""
+    hub, earlier, later = _two_beliefs_in_turn(en.p95_rose, en.p95_rose)
+    review = hub.check_ground_truth("edge-a", "derived:turn-1", correct=False,
+                                    against="inspection")
+    assert review == [later, earlier]  # by recency; an order by id would be the reverse
+    assert hub.review == [later, earlier]
+    assert hub.resting_on("edge-a") == [later, earlier]
+
+
+def test_review_lists_beliefs_a_source_counted_against_as_well_as_supported():
+    """ADR-0007 s. 8, as ruled on 29 November 2026: every belief its evidence
+    "supported or counted against" is listed, since a switched source misleads either way."""
+    hub, supported, opposed = _two_beliefs_in_turn(en.p95_rose, _counts_against)
+    assert hub.memory.get_belief(supported).evidence_ids
+    assert not hub.memory.get_belief(opposed).evidence_ids
+    assert hub.memory.get_belief(opposed).counter_evidence_ids
+    hub.ledger.revoke("edge-a", reason="tampered")
+    assert hub.resting_on("edge-a") == [opposed, supported]
+
+
+def test_the_mark_on_revoked_evidence_is_the_ledger_entry_and_the_evidence_node():
+    """ADR-0007 s. 7: "The mark is the revocation's entry in the receiving node's
+    ledger together with each record's `Evidence.node`: no stored record is altered." """
+    hub, belief_id = _hub(["edge-a"])
+    hub.receive(_packet("edge-a"))
+    hub.close_round()
+    (evidence_id,) = hub.memory.get_belief(belief_id).evidence_ids
+    stored = hub.memory.get_evidence(evidence_id)
+    hub.ledger.revoke("edge-a", reason="tampered")
+    assert hub.ledger.entries[-1] == en.RecordEntry("revoke", "edge-a", "tampered")
+    assert hub.memory.get_evidence(evidence_id) == stored
+    assert stored.node == "edge-a"
+
+
+def _suspended_on_disk(path):
+    ledger = en.SourceLedger(POLICY, path)
+    ledger.enrol("edge-a", reason="test")
+    ledger.record_ground_truth("edge-a", KIND, correct=True, against="meter")
+    assert ledger.record_behaviour("edge-a", KIND, finding="drift", detail="test")
+    entries, trust = ledger.entries, ledger.trust("edge-a", KIND)
+    ledger.close()
+    ledger.close()  # closing twice is harmless
+    return entries, trust
+
+
+def test_a_suspension_survives_a_restart(tmp_path):
+    """Ruled 29 November 2026: the record is an append-only table, so a restart
+    unsuspends nothing. ADR-0007 s. 8: "its reports are recorded and not admitted
+    until a ground-truth check ... passes it again"."""
+    path = tmp_path / "ledger.db"
+    entries, trust = _suspended_on_disk(path)
+    ledger = en.SourceLedger(POLICY, path)
+    assert ledger.entries == entries
+    assert ledger.is_enrolled("edge-a")
+    assert not ledger.is_verified("edge-a", KIND)
+    assert ledger.trust("edge-a", KIND) == trust
+    # Its reports after the restart are leads, at no weight.
+    memory = EpistemicMemory()
+    _OPEN.append(memory)
+    belief = Belief("p95 regressed", BeliefType.THEORY, 0.5, "checkout")
+    memory.add_belief(belief)
+    hub = en.EdgeNode("hub", memory, ledger, [en.Route(KIND, belief.id, en.p95_rose)])
+    assert hub.receive(_packet("edge-a", signed=False))
+    assert [o.offered for o in hub.close_round()] == [0]
+    # Agreement alone still does not lift it; ground truth does, and that too is kept.
+    ledger.record_consistency("edge-a", KIND, degree=Fraction(1), reference=en.SELF)
+    assert not ledger.is_verified("edge-a", KIND)
+    ledger.record_ground_truth("edge-a", KIND, correct=True, against="a person's review")
+    ledger.close()
+    reopened = en.SourceLedger(POLICY, path)
+    assert reopened.is_verified("edge-a", KIND)
+    assert reopened.entries == ledger.entries
+    reopened.close()
+
+
+def test_a_revocation_and_a_group_survive_a_restart(tmp_path):
+    path = tmp_path / "ledger.db"
+    ledger = en.SourceLedger(POLICY, path)
+    for node_id in ("edge-a", "edge-b"):
+        ledger.enrol(node_id, reason="test")
+    ledger.declare_group("same firmware", ["edge-a", "edge-b"], reason="test")
+    ledger.revoke("edge-b", reason="lost")
+    ledger.record_ground_truth("edge-a", KIND, correct=True, against="meter")
+    ledger.close()
+    reopened = en.SourceLedger(POLICY, path)
+    assert reopened.group("edge-a") == reopened.group("edge-b") == "same firmware"
+    assert reopened.is_revoked("edge-b") and not reopened.is_revoked("edge-a")
+    assert reopened.weight("edge-a", KIND) == ONE_PASS
+    reopened.close()
+
+
+def test_the_ledger_table_cannot_be_altered_or_emptied(tmp_path):
+    """ADR-0007 s. 3: "Every outcome is appended ... to a record that is never overwritten"."""
+    path = tmp_path / "ledger.db"
+    _suspended_on_disk(path)
+    other = sqlite3.connect(path)
+    try:
+        for statement in ("UPDATE source_ledger SET passed = 1",
+                          "DELETE FROM source_ledger"):
+            with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+                other.execute(statement)
+    finally:
+        other.close()
+    ledger = en.SourceLedger(POLICY, path)
+    assert not ledger.is_verified("edge-a", KIND)
+    ledger.close()
+
+
+def test_a_restart_never_turns_an_integrity_check_off(tmp_path):
+    """ADR-0007 s. 1: "that node's reports must then pass it"; the verifier is not
+    stored, so it must be supplied again, and only the one enrolled is taken."""
+    path = tmp_path / "ledger.db"
+    ledger = en.SourceLedger(POLICY, path)
+    ledger.enrol("edge-a", en.HmacSha256(b"edge-a"), reason="test")
+    ledger.record_ground_truth("edge-a", KIND, correct=True, against="meter")
+    ledger.close()
+    ledger = en.SourceLedger(POLICY, path)
+    memory = EpistemicMemory()
+    _OPEN.append(memory)
+    hub = en.EdgeNode("hub", memory, ledger, [])
+    assert ledger.awaits_verifier("edge-a") and ledger.verifier("edge-a") is None
+    assert not hub.receive(_packet("edge-a", signed=False))
+    assert hub.refused[-1] == ("edge-a", "integrity: enrolled verifier not attached")
+    with pytest.raises(ValueError, match="not the one enrolled"):
+        ledger.attach_verifier("edge-a", en.HmacSha256(b"another key"))
+    ledger.attach_verifier("edge-a", en.HmacSha256(b"edge-a"))
+    with pytest.raises(ValueError, match="not awaiting"):
+        ledger.attach_verifier("edge-a", en.HmacSha256(b"edge-a"))
+    assert not hub.receive(_packet("edge-a", signed=False))  # unsigned still refused
+    assert hub.receive(_packet("edge-a"))
+    ledger.close()
+
+
+def test_a_record_the_policy_cannot_read_is_refused_on_open(tmp_path):
+    path = tmp_path / "ledger.db"
+    _suspended_on_disk(path)
+    renamed = dataclasses.replace(POLICY, facets={**POLICY.facets, "drift": "candour",
+                                                   "self-contradiction": "candour"})
+    with pytest.raises(ValueError, match="'honesty'"):
+        en.SourceLedger(renamed, path)
