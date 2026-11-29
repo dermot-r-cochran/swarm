@@ -98,7 +98,8 @@ What trust rests on
 The author's rulings (23 November 2026): *"Neither is peer trust reliable"*,
 and trust rests on *"behaviour over time and consistency with other data
 sources."* Each node keeps its own record of every source (``SourceLedger``);
-nothing in it is copied from a peer, and no person sets a figure in it.
+nothing in it is copied from a peer, and no person sets a figure in it. The
+record is an append-only table, so a suspension survives a restart.
 
 - **Many facets, per context.** *"Trust is multi-faceted depending on the
   context"* (the author, 23 November 2026). Each check feeds one facet, as
@@ -123,7 +124,8 @@ nothing in it is copied from a peer, and no person sets a figure in it.
   (``check_ground_truth``) weighs more than a consistency check, so a lone
   source that turns out right is not out-voted. Only ground truth suspends:
   a verified source checked wrong returns to unverified at once, and the
-  beliefs holding its evidence are listed for review, none recomputed.
+  beliefs holding its evidence, on either side, are listed for review, most
+  recent first, none recomputed.
 - **Verified before weighted.** A new pair is unverified and sends leads. It
   becomes verified by a passed check of either kind; a suspended pair only by
   a passed ground-truth check.
@@ -243,9 +245,11 @@ import hashlib
 import hmac
 import json
 import os
+import sqlite3
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from fractions import Fraction
+from pathlib import Path
 from types import MappingProxyType
 from typing import ClassVar, Protocol
 
@@ -559,6 +563,39 @@ class RecordEntry:
     beta: Fraction = Fraction(0)
     detail: str = ""
     facet: str = ""
+    #: For an outcome, which of ``CHECKS`` it was, so the record can be read
+    #: back into the same state after a restart.
+    check: str = ""
+
+
+#: The enrolment detail of a node enrolled without a verifier.
+_NO_INTEGRITY_CHECK = "no integrity check"
+
+#: The ledger's table: append-only, as ADR-0002's ``belief_revisions`` is.
+#: Fractions are stored as text, exactly.
+_LEDGER_SCHEMA = """
+CREATE TABLE IF NOT EXISTS source_ledger (
+    seq      INTEGER PRIMARY KEY AUTOINCREMENT,
+    action   TEXT NOT NULL,
+    node_id  TEXT NOT NULL,
+    reason   TEXT NOT NULL,
+    context  TEXT NOT NULL,
+    passed   INTEGER,
+    alpha    TEXT NOT NULL,
+    beta     TEXT NOT NULL,
+    detail   TEXT NOT NULL,
+    facet    TEXT NOT NULL,
+    check_name TEXT NOT NULL
+);
+
+CREATE TRIGGER IF NOT EXISTS source_ledger_no_update
+BEFORE UPDATE ON source_ledger
+BEGIN SELECT RAISE(ABORT, 'source_ledger is append-only (ADR-0007 s. 3)'); END;
+
+CREATE TRIGGER IF NOT EXISTS source_ledger_no_delete
+BEFORE DELETE ON source_ledger
+BEGIN SELECT RAISE(ABORT, 'source_ledger is append-only (ADR-0007 s. 3)'); END;
+"""
 
 
 #: A new source's record: the uniform Beta(1, 1), neutral (ADR-0007 s. 3).
@@ -585,27 +622,115 @@ class SourceLedger:
     People enrol names, declare correlation groups and revoke; none of those
     sets a figure. There is no method that takes a figure from a person, a
     peer's vouching, a signature, a report count or time online.
+
+    The record is kept in an append-only SQLite table at *db_path* (the
+    author's ruling, 29 November 2026): every entry is written before it takes
+    effect, and opening the same file again reads every entry back in order,
+    so an enrolment, a revocation, a record and a suspension survive a
+    restart. The table refuses UPDATE and DELETE. A verifier is an object,
+    not a figure, and is not stored: a node enrolled with one has its
+    packets refused after a restart until ``attach_verifier`` supplies the
+    same one again, so a restart never turns an integrity check off. Without
+    a *db_path* the record lasts only as long as the object, and a restart
+    forgets every source: a node that is to restart gives one.
     """
 
-    def __init__(self, policy: Policy) -> None:
+    def __init__(self, policy: Policy, db_path: str | Path | None = None) -> None:
         self.policy = policy
         self._entries: list[RecordEntry] = []
         self._enrolled: set[str] = set()
         self._verifiers: dict[str, Verifier] = {}
+        self._awaiting_verifier: dict[str, str] = {}
         self._counts: dict[tuple[str, str, str], tuple[Fraction, Fraction]] = {}
         self._verified: set[tuple[str, str]] = set()
         self._suspended: set[tuple[str, str]] = set()
         self._groups: dict[str, str] = {}
         self._revoked: set[str] = set()
+        self._conn: sqlite3.Connection | None = None
+        if db_path is None:
+            return
+        self._conn = sqlite3.connect(str(db_path))
+        try:
+            self._read_back()
+        except BaseException:
+            self.close()
+            raise
+
+    def _read_back(self) -> None:
+        """Create the table if new, then apply every stored entry in the order written."""
+        assert self._conn is not None  # only called while the table is open
+        self._conn.executescript(_LEDGER_SCHEMA)
+        for row in self._conn.execute(
+            "SELECT action, node_id, reason, context, passed, alpha, beta, detail, facet,"
+            " check_name FROM source_ledger ORDER BY seq"
+        ):
+            action, node_id, reason, context, passed, alpha, beta, detail, facet, check = row
+            entry = RecordEntry(action, node_id, reason, context,
+                                None if passed is None else bool(passed),
+                                Fraction(alpha), Fraction(beta), detail, facet, check)
+            if entry.action == "check" and facet not in self.policy.facet_names:
+                raise ValueError(
+                    f"the record holds facet {facet!r}, which this node's policy does not name"
+                )
+            self._entries.append(entry)
+            self._apply(entry)
+
+    def close(self) -> None:
+        if self._conn is not None:
+            self._conn.close()
+            self._conn = None
 
     @property
     def entries(self) -> tuple[RecordEntry, ...]:
         return tuple(self._entries)
 
     def _append(self, entry: RecordEntry) -> None:
+        """Write the entry to the table, then let it take effect. Never the other way round."""
         if not entry.reason.strip():
             raise ValueError("every record entry needs a reason")
+        if self._conn is not None:
+            with self._conn:
+                self._conn.execute(
+                    "INSERT INTO source_ledger (action, node_id, reason, context, passed,"
+                    " alpha, beta, detail, facet, check_name)"
+                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (entry.action, entry.node_id, entry.reason, entry.context,
+                     None if entry.passed is None else int(entry.passed),
+                     str(entry.alpha), str(entry.beta), entry.detail, entry.facet,
+                     entry.check),
+                )
         self._entries.append(entry)
+        self._apply(entry)
+
+    def _apply(self, entry: RecordEntry) -> None:
+        """The one place an entry changes the state, live or read back after a restart."""
+        pair = (entry.node_id, entry.context)
+        if entry.action == "enrol":
+            self._enrolled.add(entry.node_id)
+            if entry.detail != _NO_INTEGRITY_CHECK:
+                self._awaiting_verifier[entry.node_id] = entry.detail
+        elif entry.action == "group":
+            self._groups[entry.node_id] = entry.detail
+        elif entry.action == "revoke":
+            self._revoked.add(entry.node_id)
+        elif entry.action == "suspend":
+            self._verified.discard(pair)
+            self._suspended.add(pair)
+        else:  # "check": the only other action _append is given
+            self._counts[(entry.node_id, entry.context, entry.facet)] = (entry.alpha, entry.beta)
+            if entry.check == "ground truth" and entry.passed:
+                self._verified.add(pair)
+                self._suspended.discard(pair)
+            elif entry.check == "consistency" and entry.passed and pair not in self._suspended:
+                # Agreement verifies a new pair; only ground truth lifts a suspension.
+                self._verified.add(pair)
+
+    @staticmethod
+    def _integrity_detail(verifier: Verifier | None) -> str:
+        if verifier is None:
+            return _NO_INTEGRITY_CHECK
+        kind = "symmetric" if verifier.symmetric else "asymmetric"
+        return f"{verifier.scheme} ({kind}) {verifier.fingerprint()}"
 
     # --- what people record: names, groups, revocation; never a figure -----
 
@@ -615,25 +740,37 @@ class SourceLedger:
             raise ValueError(f"{SELF!r} is the node's own id and cannot be enrolled")
         if node_id in self._enrolled:
             raise ValueError(f"node {node_id!r} is already enrolled")
-        if verifier is None:
-            detail = "no integrity check"
-        else:
-            kind = "symmetric" if verifier.symmetric else "asymmetric"
-            detail = f"{verifier.scheme} ({kind}) {verifier.fingerprint()}"
-        self._append(RecordEntry("enrol", node_id, reason, detail=detail))
-        self._enrolled.add(node_id)
+        self._append(RecordEntry("enrol", node_id, reason,
+                                 detail=self._integrity_detail(verifier)))
         if verifier is not None:
-            self._verifiers[node_id] = verifier
+            self.attach_verifier(node_id, verifier)
+
+    def attach_verifier(self, node_id: str, verifier: Verifier) -> None:
+        """Supply again, after a restart, the verifier a node was enrolled with.
+
+        It must be the same scheme with the same fingerprint as the enrolment
+        recorded; any other is refused. Nothing is appended: this changes no
+        record, it only lets the recorded integrity check run again.
+        """
+        expected = self._awaiting_verifier.get(node_id)
+        if expected is None:
+            raise ValueError(f"node {node_id!r} is not awaiting a verifier")
+        if self._integrity_detail(verifier) != expected:
+            raise ValueError(f"verifier for {node_id!r} is not the one enrolled ({expected})")
+        self._verifiers[node_id] = verifier
+        del self._awaiting_verifier[node_id]
+
+    def awaits_verifier(self, node_id: str) -> bool:
+        """Whether the node was enrolled with a verifier that has not been supplied again."""
+        return node_id in self._awaiting_verifier
 
     def declare_group(self, group: str, node_ids: Iterable[str], *, reason: str) -> None:
         """Declare sources that share a cause (sensor, firmware, model, site)."""
         for node_id in node_ids:
             self._append(RecordEntry("group", node_id, reason, detail=group))
-            self._groups[node_id] = group
 
     def revoke(self, node_id: str, *, reason: str) -> None:
         self._append(RecordEntry("revoke", node_id, reason))
-        self._revoked.add(node_id)
 
     # --- what the node records: outcomes it checked itself ----------------
 
@@ -649,9 +786,7 @@ class SourceLedger:
         self._outcome(node_id, context, "ground truth", self.policy.ground_truth_weight,
                       Fraction(int(correct)), f"ground truth: {against}", passed=correct)
         if correct:
-            self._verified.add((node_id, context))
-            self._suspended.discard((node_id, context))
-            return False
+            return False  # the pass verified the pair, and lifted any suspension
         if was_verified:
             self._suspend(node_id, context, f"failed against {against}")
             return True
@@ -684,9 +819,7 @@ class SourceLedger:
         agrees = self.policy.agrees(degree)
         self._outcome(node_id, context, "consistency", self.policy.consistency_weight, degree,
                       f"consistency with {reference}", passed=agrees)
-        if agrees and (node_id, context) not in self._suspended:
-            # Agreement verifies a new pair; only ground truth lifts a suspension.
-            self._verified.add((node_id, context))
+        # Agreement verified a new pair; only ground truth lifts a suspension (``_apply``).
         return agrees
 
     def record_behaviour(self, node_id: str, context: str, *, finding: str, detail: str) -> bool:
@@ -724,8 +857,6 @@ class SourceLedger:
                       f"timeliness: {detail}", passed=self.policy.agrees(degree))
 
     def _suspend(self, node_id: str, context: str, reason: str) -> None:
-        self._verified.discard((node_id, context))
-        self._suspended.add((node_id, context))
         self._append(RecordEntry("suspend", node_id, reason, context))
 
     def _outcome(self, node_id: str, context: str, check: str, weight: Fraction,
@@ -740,8 +871,7 @@ class SourceLedger:
         alpha = alpha * d + weight * degree
         beta = beta * d + weight * (1 - degree) * self.policy.failure_multiple
         self._append(RecordEntry("check", node_id, reason, context, passed, alpha, beta,
-                                 facet=facet))
-        self._counts[(node_id, context, facet)] = (alpha, beta)
+                                 facet=facet, check=check))
 
     # --- reading the record ------------------------------------------------
 
@@ -980,6 +1110,11 @@ class EdgeNode:
             return False
         if self.ledger.is_revoked(packet.node_id):
             self.refused.append((packet.node_id, "revoked"))
+            return False
+        if self.ledger.awaits_verifier(packet.node_id):
+            # Enrolled with a verifier the reopened record cannot hold: a
+            # restart never turns an integrity check off.
+            self.refused.append((packet.node_id, "integrity: enrolled verifier not attached"))
             return False
         verifier = self.ledger.verifier(packet.node_id)
         if verifier is None:
@@ -1224,13 +1359,27 @@ class EdgeNode:
         return self.resting_on(node_id)
 
     def resting_on(self, node_id: str) -> list[str]:
-        """Belief ids holding evidence from *node_id*, for a person to review."""
-        ids = {e for e, n in self._evidence_from.items() if n == node_id}
-        return sorted(
-            b.id
-            for b in self.memory.list_beliefs()
-            if b.id is not None and ids & {*b.evidence_ids, *b.counter_evidence_ids}
-        )
+        """Belief ids holding evidence from *node_id*, for a person to review, most recent first.
+
+        Both sides are listed: a belief the source's evidence supported and one
+        it counted against (the author's ruling, 29 November 2026), since a
+        switched source can mislead either way. Most recent first (ADR-0007
+        s. 8): a belief is placed by the last admission of the source's
+        evidence on it, in the order this node admitted it, the latest first;
+        beliefs holding the same record are in id order.
+        """
+        holders: dict[str, list[str]] = {}
+        for b in self.memory.list_beliefs():
+            if b.id is not None:
+                for e in {*b.evidence_ids, *b.counter_evidence_ids}:
+                    holders.setdefault(e, []).append(b.id)
+        admitted = [e for e, n in self._evidence_from.items() if n == node_id]  # oldest first
+        listed: list[str] = []
+        for e in reversed(admitted):
+            for belief_id in sorted(holders.get(e, [])):
+                if belief_id not in listed:
+                    listed.append(belief_id)
+        return listed
 
 
 # ----------------------------------------------------------------------

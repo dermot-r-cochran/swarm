@@ -16,7 +16,7 @@ future change breaches an ADR, not to exercise a feature.
 One test file per module (plus `test_public_api.py` for the package's
 exported surface, `test_properties.py` for the property suite,
 `test_edge_breaks.py` for the breaks of the edge node that got through and
-`test_check_docs.py` for the doc check), 331 tests total:
+`test_check_docs.py` for the doc check), 339 tests total:
 
 - `test_models.py` — validation invariants on the dataclasses: reliability and
   confidence bounded to [0, 1] with boundary values, string→enum coercion,
@@ -159,7 +159,17 @@ exported surface, `test_properties.py` for the property suite,
   on an unverified source suspends nothing, reports that cannot be compared
   or routed leave the record alone, and the same report at a new weight is
   refused, not rewritten. And the module never imports or runs hybrid-agent
-  (an AST walk; ADR-0006). These tests read a report recorded from
+  (an AST walk; ADR-0006). The author's rulings of 29 November 2026 on the
+  open points of #53: the review lists the beliefs a source touched most
+  recent first, by the last admission of its evidence on each, and those its
+  evidence counted against as well as those it supported; the mark on a
+  revoked node's evidence is the ledger entry and `Evidence.node`, with no
+  stored record altered; and the ledger, on a file, is an append-only table
+  that a second connection cannot alter or empty, so a suspension, a
+  revocation, a group and a record survive a restart, a verifier must be
+  supplied again (and only the enrolled one is taken) before that node's
+  packets are admitted, and a record the policy cannot read is refused on
+  open. These tests read a report recorded from
   hybrid-agent in `tests/fixtures/hybrid_agent_rules_first_report.json`
   (hybrid-agent at `65d5af6`), and count towards `--cov=episteme`.
 - `test_edge_breaks.py` (added 2026-11-27) — sentences of ADR-0006 and
@@ -296,7 +306,7 @@ framework (AGENTS.md principle 10).
 - The doc check's citation rule has its tests (`test_check_docs.py`); its
   three older checks (links, front matter, the layout and ADR index against
   the disk) have none, so a slip in one of them would pass unseen.
-- Twelve single-change breaks of the edge node (`episteme/edge.py`) still
+- Eleven single-change breaks of the edge node (`episteme/edge.py`) still
   pass every test (27 November 2026; `test_edge_breaks.py` holds the ones
   now failed). Each of these could be made and nothing would fail: `Policy`
   accepting a negative `own_reliability` (it would fail later, in
@@ -306,14 +316,20 @@ framework (AGENTS.md principle 10).
   suspending a pair that was never verified; a group's cap counted when the
   core refused the record, or shared across beliefs; a source verified during
   a round used as a reference in that round; timeliness weighed as ground
-  truth; the drift window not restarted after a finding; a belief repeated
-  in the review list; and `resting_on` listing only the beliefs a source
-  supported, not those it counted against (the code lists both; ADR-0007
-  section 7 says "rest on" and section 8 says "supported", and which is
-  meant is the author's call, so no test pins it). ADR-0007 section 6 (a
+  truth; the drift window not restarted after a finding; and a belief
+  repeated in the review list. A twelfth of those found on 27 November,
+  `resting_on` listing only the beliefs a source supported, is failed since
+  29 November 2026 by
+  `test_review_lists_beliefs_a_source_counted_against_as_well_as_supported`,
+  on the author's ruling that both are listed. ADR-0007 section 6 (a
   report is ordered by when it was received, and being late neither raises
   nor lowers it) has no test either: the receiving side never reads
   `sent_at`, so there was no line to break.
+- The ledger survives a restart; the edge node's map from an evidence id to
+  the source that sent it (`EdgeNode._evidence_from`, which the review list
+  is read from) does not. After a restart, a suspension lists only beliefs
+  holding evidence admitted since. `Evidence.node` holds the same fact on
+  disk; reading the list from it instead is untested and not done.
 - Coverage sits at 100%, so the ratchet has no headroom left; the next
   raises come from new modules bringing their own tests, not from covering
   a backlog (`pytest --cov=episteme --cov-report=term-missing` confirms).

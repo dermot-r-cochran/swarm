@@ -184,8 +184,10 @@ late neither raises nor lowers it.
 
 A person can revoke a node (a lost or tampered device). Revocation refuses its
 later reports and marks its earlier evidence; nothing is deleted (ADR-0002).
-Beliefs that rest on the revoked node's evidence are listed for a person's
-review. They are not recomputed silently (AGENTS.md 3); a person decides
+The mark is the revocation's entry in the receiving node's ledger together
+with each record's `Evidence.node`: no stored record is altered.
+Beliefs that rest on the revoked node's evidence, whether it supported them or
+counted against them, are listed for a person's review, most recent first. They are not recomputed silently (AGENTS.md 3); a person decides
 whether to record counter-evidence or leave them.
 
 ### 8. A good record buys no licence: the covert node that switches
@@ -222,8 +224,9 @@ limits what a good history is worth:
   ground-truth check, such as a person's review, passes it again; agreement
   with other data alone does not lift a suspension. A single mismatch with
   another source lowers the record without suspending. Every belief its admitted evidence
-  supported is listed for that review, most recent first, as in revocation
-  (section 7), and none is recomputed silently. The switch may have begun
+  supported or counted against is listed for that review, most recent first, as in revocation
+  (section 7), and none is recomputed silently. A suspension is an entry in
+  the node's append-only record of its sources, so a restart does not lift it. The switch may have begun
   before the check that caught it, so the list does not stop at the last
   passed check.
 - **Trust has a ceiling below 1.** No pair's trust, however long its record,
@@ -344,6 +347,23 @@ it: consistency is a degree (section 4), not a tolerance.
   unverified (section 3); the design assumes a node may switch (section 8);
   and the remaining figures are set by each node for its own context, within
   fixed floors (section 10).
+- Settled by the author, 29 November 2026 ("All as recommended"), on four
+  points left open by the read of 27 November (#53): the review list is
+  ordered most recent first, as section 8 says, by the last admission of the
+  source's evidence on each belief
+  (`test_review_lists_the_beliefs_a_source_touched_most_recent_first`); the
+  mark of section 7 is the ledger entry plus `Evidence.node`
+  (`test_the_mark_on_revoked_evidence_is_the_ledger_entry_and_the_evidence_node`);
+  the ledger is an append-only SQLite table, so a suspension, a revocation and
+  a record survive a restart, and a verifier, which is not stored, must be
+  supplied again before that node's packets are admitted
+  (`test_a_suspension_survives_a_restart`,
+  `test_the_ledger_table_cannot_be_altered_or_emptied`,
+  `test_a_restart_never_turns_an_integrity_check_off`); and the review lists
+  the beliefs a source counted against as well as those it supported
+  (`test_review_lists_beliefs_a_source_counted_against_as_well_as_supported`).
+  These are tests of the rulings, not new guards; the eight guards above are
+  unchanged.
 - Left open: nothing in this record. How a node turns its context into
   figures is a design for the build, decided with it, and does not change
   the floors.
