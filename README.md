@@ -33,7 +33,10 @@ where:
   `tests/test_properties.py::test_repetition_never_compounds_through_the_loop`),
 - update rules are enforced by a side-effect-free core (the rules:
   `tests/test_core.py::TestUpdateEligibility::test_language_only_update_rejected`
-  and `::test_confidence_delta_clamped`; that the core writes nothing:
+  and `::test_confidence_delta_clamped`; the language-only guard,
+  `EpistemicCore.check_adversarial_pressure`, is called by nothing in
+  `episteme/`, so the experience loop does not consult it and a caller that
+  wants it must call it; that the core writes nothing:
   `tests/test_core.py::TestSideEffectFree::test_core_does_not_import_storage`,
   ADR-0001's guard),
 - revisions are persisted with immutable history for auditability
