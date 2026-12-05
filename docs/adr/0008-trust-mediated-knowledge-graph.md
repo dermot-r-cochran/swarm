@@ -121,6 +121,34 @@ depth for a review list, a limit on how many leads are held) is a parameter
 of the node's `Policy`, within the floors of ADR-0007 section 10, or is
 fuzzy. None is built in.
 
+### 7. Four points settled by the author
+
+The author, 5 December 2026: *"All, as recommended"*, on the four points the
+first draft of this record left open.
+
+- **A belief may refer to another belief.** A typed relation, such as
+  contradicts or supersedes, is appended as a record of its own and never
+  edited (ADR-0002). A relation never changes either belief's confidence;
+  confidence moves only by admitted evidence (ADR-0005). Relations exist to
+  make review lists and self-contradiction checks traceable.
+- **A belief may name what it is about.** It carries an optional stable
+  identity for its subject, in the manner of world-model's ADR-002, so two
+  beliefs, or two views, can be seen to be about the same thing. It is
+  optional, so a belief without one, and every store written before it, stays
+  valid and is not rewritten.
+- **A source's record may order which of its leads are checked first, and
+  never how much they count.** The order of checks is the node's own choice;
+  the weight a lead is admitted at, once checked, is set only by ADR-0007.
+  The audits drawn by lot (ADR-0007, section 8) are drawn independently of
+  any record, so a source cannot tell which of its reports will be checked.
+- **A node may infer correlation groups, in the lowering direction only.**
+  An inferred group can only merge sources, so it can only lower the weight
+  they add together (ADR-0007, section 5); it can never split a declared
+  group or raise any source. The detector is pluggable and none is built in;
+  any figure it needs, such as how often sources must agree to be merged,
+  is the node's own `Policy` setting (section 6). An inferred group is an
+  appended entry with what it was inferred from, like a declared one.
+
 ## How careful-memory and world-model could hold the graph
 
 This section is analysis, not a decision. Each repository is read at its
@@ -168,11 +196,12 @@ ADR-0001 to ADR-0007, by its own decision.
   Convergence of views, coverage, and resistance to a coordinated attack are
   neither claimed nor tested; ADR-0007's limits carry over unchanged.
 - **That a graph shape is needed in code.** The decision is a reading of what
-  exists plus four refusals (sections 2 to 4). No graph library, index or
+  exists, four refusals (sections 2 to 4) and the four rulings of section 7. No graph library, index or
   query is proposed.
-- **That undeclared correlation is found.** A node could look for sources that
-  always agree and treat them as one group; that would only ever lower
-  weight, so it is the safe direction, but it is not proposed here.
+- **That undeclared correlation is found.** Section 7 allows a node to plug
+  in a detector that merges sources it finds always agree, but none is built
+  in, so a correlation nobody declared and no detector found still counts
+  twice.
 
 ## Consequences
 
@@ -190,12 +219,12 @@ ADR-0001 to ADR-0007, by its own decision.
     `test_agreement_among_unverified_peers_verifies_nothing`);
   - `episteme.edge` keeps no derived index beside the memory and the ledger
     (section 5), as a structural check.
-- Left open for the author:
-  - whether a belief may refer to another belief (a typed relation such as
-    contradicts or supersedes), appended as its own record;
-  - whether a belief names the entity it is about, with a stable identity in
-    the manner of world-model's ADR-002;
-  - whether a peer's record may order which of its leads are checked first,
-    without ever weighing them (raised on 23 November 2026 and not ruled);
-  - whether a node may infer correlation groups from its own record, in the
-    lowering direction only.
+  - a relation between beliefs changes neither belief's confidence
+    (section 7);
+  - a source's record changes which of its reports are audited by lot no more
+    than any other source's (section 7);
+  - an inferred correlation group never raises the weight any source adds
+    (section 7).
+- Settled by the author, 5 December 2026 ("All, as recommended"), on the
+  four points this record first left open; section 7 states them. Nothing
+  in this record is left open.
