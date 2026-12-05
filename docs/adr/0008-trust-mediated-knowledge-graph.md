@@ -196,8 +196,8 @@ ADR-0001 to ADR-0007, by its own decision.
   Convergence of views, coverage, and resistance to a coordinated attack are
   neither claimed nor tested; ADR-0007's limits carry over unchanged.
 - **That a graph shape is needed in code.** The decision is a reading of what
-  exists, four refusals (sections 2 to 4) and the four rulings of section 7. No graph library, index or
-  query is proposed.
+  exists, four refusals (sections 2 to 4) and the four rulings of section 7.
+  No graph library, index or query is proposed.
 - **That undeclared correlation is found.** Section 7 allows a node to plug
   in a detector that merges sources it finds always agree, but none is built
   in, so a correlation nobody declared and no detector found still counts
