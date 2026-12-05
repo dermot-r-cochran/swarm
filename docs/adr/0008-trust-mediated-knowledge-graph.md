@@ -9,6 +9,15 @@
 The author, 5 December 2026: *"The network of Edge AI nodes forms a kind of
 knowledge graph mediated by trust."*
 
+And the same day: *"A distributed knowledge graph and a distributed form of
+intelligence."* Read with ADR-0006 and ADR-0007, that means the
+following. Whatever intelligence there is belongs to the network, not to any
+one node. Each node reasons only over its own view. Nodes cooperate by
+sharing reports, never conclusions or trust. Disagreement between views is
+kept, not averaged away, so there is no shared answer for a covert node to
+capture. That the network as a whole reasons better than its nodes alone is
+THEORY. Nothing here measures it (see *What this does not claim*).
+
 ADR-0006 and ADR-0007 settle the parts one at a time: what a node contributes
 (evidence, claims, unknowns), how the receiving node weighs it (its own record
 per source, context and facet), and what a good record cannot buy. Neither
