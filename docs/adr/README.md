@@ -18,3 +18,4 @@ implementation in this repository.
 - [ADR-0005: Belief confidence is the mean of a reliability-weighted Beta posterior](0005-beta-posterior-confidence.md) — Accepted
 - [ADR-0006: A peer network, if one is built, has hybrid-agents as its nodes](0006-peer-network-of-hybrid-agent-nodes.md) — Accepted
 - [ADR-0007: Trust in an edge node rests on its behaviour over time and its consistency with other data](0007-trust-in-edge-nodes.md) — Accepted
+- [ADR-0008: The edge network is a knowledge graph mediated by trust, and each node holds its own view of it](0008-trust-mediated-knowledge-graph.md) — Proposed
