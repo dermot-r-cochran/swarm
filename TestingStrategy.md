@@ -126,7 +126,10 @@ exported surface, `test_properties.py` for the property suite,
   the code into `episteme/edge.py` on 2026-11-23) — the edge node, holding the
   guards of ADR-0006 and ADR-0007
   (accepted 23 November 2026; each ADR names its guard tests), and the author's rulings of 23 November 2026 on
-  what trust may rest on. Admission: a hypothesis is held as a `Claim` and
+  what trust may rest on, and since 2026-12-05 the guards of the Proposed
+  ADR-0008 that hold against today's code: a peer's stated trust or belief
+  changes nothing of the receiver's and is held only as a claim, and the
+  node keeps no store beside its memory and its ledger. Admission: a hypothesis is held as a `Claim` and
   never stored as a belief; unenrolled, forged and revoked packets are
   refused whole. Trust from behaviour and consistency: a new source is neutral
   and unverified and sends only leads; no ledger method takes a figure, a
