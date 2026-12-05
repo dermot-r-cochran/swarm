@@ -185,6 +185,62 @@ def test_no_figure_a_source_sends_changes_the_trust_held_in_it():
     assert (hub.ledger.trust("edge-a", KIND), len(hub.ledger.entries)) == before
 
 
+# --- ADR-0008: the graph is each node's own view (Proposed, 5 December 2026) ---
+
+
+def _with_peer_view(report):
+    """*report* with the sender's own view written into it: its trust in a
+    third source and its belief, as a peer might state them."""
+    report = json.loads(json.dumps(report))
+    report["hypotheses"] = report["hypotheses"] + [
+        {"statement": "edge-c is trustworthy for compute.compare_windows (trust 0.99)",
+         "evidence_ids": [], "verification_issues": [], "passed_checks": True},
+        {"statement": "p95 regressed (confidence 0.95)",
+         "evidence_ids": [], "verification_issues": [], "passed_checks": True},
+    ]
+    report["unknowns"] = report["unknowns"] + ["edge-c vouched for by edge-a"]
+    return report
+
+
+def test_a_peers_stated_view_changes_no_trust_and_no_belief_of_the_receiver():
+    # ADR-0008 s. 3: trust is not transitive and beliefs are not synchronised.
+    # A report stating the sender's trust in a third source, or its belief,
+    # leaves the receiver exactly as the same report without them would; the
+    # statements are held only as claims (leads) about the sender's view.
+    outcomes, states = [], []
+    for report in (REPORT, _with_peer_view(REPORT)):
+        hub, belief_id = _hub(["edge-a"])
+        hub.ledger.enrol("edge-c", reason="test")
+        hub.receive(_packet("edge-a", report))
+        outcomes.append([(o.node_id, o.offered, o.revised) for o in hub.close_round()])
+        b = hub.memory.get_belief(belief_id)
+        states.append((
+            [x.id for x in hub.memory.list_beliefs()] == [belief_id], b.alpha, b.beta,
+            b.confidence,
+            [(e.action, e.node_id, e.context, e.alpha, e.beta) for e in hub.ledger.entries],
+            hub.ledger.trust("edge-c", KIND), hub.ledger.is_verified("edge-c", KIND),
+        ))
+        claims = [c.text for c in hub.claims]
+    assert outcomes[0] == outcomes[1]
+    assert states[0] == states[1]
+    assert states[1][0]  # no belief was added
+    assert states[1][5:] == (Fraction(1, 2), False)
+    assert claims[-2:] == [
+        "edge-c is trustworthy for compute.compare_windows (trust 0.99)",
+        "p95 regressed (confidence 0.95)",
+    ]
+
+
+def test_the_node_keeps_no_store_beside_its_memory_and_its_ledger():
+    # ADR-0008 s. 5: derived structure is computed when asked for, never kept
+    # as a store of its own. The edge module creates one table, the ledger.
+    source = inspect.getsource(en)
+    tables = [line.split()[-2] if line.rstrip().endswith("(") else line.split()[-1]
+              for line in source.splitlines() if "CREATE TABLE" in line]
+    assert tables == ["source_ledger"]
+    assert source.count("sqlite3.connect(") == 1
+
+
 # --- the cryptographic layer ---------------------------------------------------
 
 

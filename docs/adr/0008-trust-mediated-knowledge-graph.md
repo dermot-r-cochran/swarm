@@ -217,23 +217,25 @@ ADR-0001 to ADR-0007, by its own decision.
 - Nothing in `episteme` changes on acceptance alone. The vocabulary of
   section 1 becomes the way the README and ADR-0006 and ADR-0007 may describe
   the network.
-- Guards, to land in `tests/test_edge.py` with acceptance, as ADR-0006 and
-  ADR-0007's did:
-  - a report stating a peer's trust in a third source changes no trust edge
-    of the receiver (section 3, non-transitivity);
-  - a report stating a peer's belief changes no belief of the receiver
-    except as an ordinary lead (section 3);
-  - adding sources in one undeclared-correlated cluster that only agree with
-    one another verifies none of them (section 4; partly held today by
-    `test_agreement_among_unverified_peers_verifies_nothing`);
-  - `episteme.edge` keeps no derived index beside the memory and the ledger
-    (section 5), as a structural check.
-  - a relation between beliefs changes neither belief's confidence
-    (section 7);
+- Guards. Like ADR-0006 and ADR-0007, the record is accepted once its code
+  and guards exist (the author's choice, 5 December 2026: kept Proposed until
+  section 7 is built). Those that hold against today's code are in
+  `tests/test_edge.py`:
+  - a report stating a peer's trust in a third source, or a peer's belief,
+    leaves every trust edge and belief of the receiver as the same report
+    without it would, and is held only as a claim (section 3):
+    `test_a_peers_stated_view_changes_no_trust_and_no_belief_of_the_receiver`;
+  - a cluster of sources that only agree with one another verifies none of
+    them (section 4): `test_agreement_among_unverified_peers_verifies_nothing`,
+    ADR-0007's guard, read here for the graph;
+  - the node keeps no store beside its memory and its ledger (section 5):
+    `test_the_node_keeps_no_store_beside_its_memory_and_its_ledger`.
+
+  To land with the build of section 7, when it is accepted:
+  - a relation between beliefs changes neither belief's confidence;
   - a source's record changes which of its reports are audited by lot no more
-    than any other source's (section 7);
-  - an inferred correlation group never raises the weight any source adds
-    (section 7).
+    than any other source's;
+  - an inferred correlation group never raises the weight any source adds.
 - Settled by the author, 5 December 2026 ("All, as recommended"), on the
   four points this record first left open; section 7 states them. Nothing
   in this record is left open.
