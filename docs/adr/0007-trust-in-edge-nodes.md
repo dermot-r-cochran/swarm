@@ -3,6 +3,9 @@
 - **Status:** Accepted (the author, 23 November 2026)
 - **Date:** 2026-11-22
 - **Depends on:** ADR-0006 (Accepted the same day).
+- **Amended by:** ADR-0010 (Proposed, 6 December 2026): a node may record an
+  unknown source itself, so section 1's enrolment by hand is no longer
+  required once it is built.
 
 ## Context
 
