@@ -117,7 +117,7 @@ Shape in the graph is not a truth signal (AGENTS.md 8):
 
 The scarcer edge budget is memory, not time (the measurements of 22 and 23
 November 2026 in this project, and the author's choice of a parse cache only
-in local-agent #208). So the view holds only what the stores already hold;
+in a private agent repository). So the view holds only what the stores already hold;
 derived structure, such as an index of which beliefs rest on a source, is
 computed when asked for (as `EdgeNode.resting_on` does), not kept beside the
 stores. A node never fetches another's view to complete its own. That the
