@@ -67,7 +67,8 @@ The following are FACT about the code and records as they stand (`main` at
 ### 1. A person is a source like any other
 
 A person who takes part in the network is recorded at a receiving node as a
-source (today by enrolment, ADR-0007 section 1; see the sixth open point)
+source (on its first report, by the node itself, ADR-0010 amending ADR-0007
+section 1; the sixth point settled below)
 and held to ADR-0007 whole: neutral and unverified at first, a record
 per (source, context, facet) built only from the receiving node's own checks,
 audits by lot for life, suspension on a failed check, self-contradiction or
@@ -132,8 +133,8 @@ This is the floor that answers the tension in *Context*.
   (ADR-0007, section 2).
 - **What that record may buy** is what ADR-0008 section 7 allows any record:
   the order in which the source's leads are checked, never how much they
-  count. Whether a verified judge's judgement may ever be admitted as
-  evidence is left open below, with a recommendation that it may not.
+  count. A verified judge's judgement is never admitted as evidence for the
+  claim it judges (the first point settled below).
 
 ### 4. Popularity is a fact about the voters, never about the world
 
@@ -213,8 +214,8 @@ resting on a key or on proof that an account is a person:
 - **Voters who move together may be counted together.** A node may declare,
   or infer in the merging direction only, that a set of voters is one
   correlation group. How a group is then counted is the node's electorate
-  rule; the recommended default is one ballot for the group. This is left
-  open below.
+  rule, which is pluggable; the default is one ballot for the group (the
+  second point settled below).
 
 A crowd can still waste a node's attention by raising leads. How many leads
 a node holds, and how many it takes from one source or group, are its own
@@ -233,7 +234,8 @@ preference that says it replaces an earlier one is recorded as a change of
 mind: both are kept, in order, and it is no failure. A reversal that does
 not say so is a self-contradiction as ADR-0007 has it. Many changes of mind
 in a short span are reported, as `episteme.population` already reports
-changed minds, and are not a failure in themselves. This is left open below.
+changed minds, and are not a failure in themselves (the fifth point settled
+below).
 
 ### 8. Every figure is the node's own
 
@@ -273,7 +275,8 @@ Three ideas in `docs/lot-then-vote.md` carry over as ideas, as OPINION:
   the organised crowd here: when a node wants people's judgement on a hard
   claim, it draws a panel by lot from its roll rather than taking whoever
   turns up, because a crowd that organises itself is the crowd that turns
-  up. This is left open below.
+  up. A node may do so, as a pluggable policy (the fourth point settled
+  below).
 - **Synthesis as a briefing.** The note's rules for machine synthesis (every
   claim cited, disagreement kept as structure, interpretation a signed human
   act, dissents published beside it) are the rules section 4 puts on a
@@ -349,14 +352,16 @@ from it. It is named only so that a reader does not take it for the plug-in.
   - no role, label or list attached to a source changes what is admitted
     from it or whether its ballot counts (section 1);
   - a stated change of mind is not recorded as a failure, and an unstated
-    reversal is (section 7), if the author settles it so.
+    reversal is (section 7).
 - On acceptance, the *Related* sections here and in Voting each gain a line
   for the other, and Voting's note may point here as it points to ADR-0004.
 
-## Open, for the author
+## Settled by the author
 
-Each has options and a recommendation. Sections 2 to 7 are written to the
-recommended answers and change with the rulings.
+The author, 6 December 2026: *"All as recommended"*, on the six points the
+first draft of this record left open. Sections 1 to 7 are written to those
+answers. Each point is kept below with its options and reasoning, and its
+ruling. Nothing in this record is left open.
 
 1. **May a judgement from a verified judge ever be admitted as evidence for
    the claim it judges?**
@@ -364,7 +369,7 @@ recommended answers and change with the rulings.
    (b) Yes, at the judge's earned trust in that judging context, once per
    correlation group and under the cap.
    (c) The node's `Policy` chooses, with never as the default.
-   *Recommended: (a).* A judge's record is behaviour over time, so (b) is
+   *Ruled (a), 6 December 2026, as recommended.* A judge's record is behaviour over time, so (b) is
    not vouching in the strict sense. But judges usually form their view from
    the same public material, a common cause nobody declared, so many good
    judges are less independent than their records suggest.
@@ -372,21 +377,21 @@ recommended answers and change with the rulings.
    (a) One ballot for the group, merged by the node's electorate rule.
    (b) One ballot per voter on the roll, whatever the group.
    (c) Pluggable, with (a) as the default.
-   *Recommended: (c).* Copies of one model are one voice. A family or a
+   *Ruled (c), 6 December 2026, as recommended.* Copies of one model are one voice. A family or a
    party is arguably several people who agree, and a node whose voters are
    people may reasonably choose (b).
 3. **What may a count decide?**
    (a) Only the order and share of a node's checks beyond the lot.
    (b) Any choice the node's person declares open to it.
    (c) Nothing yet: counts are recorded and decide nothing.
-   *Recommended: (a) first.* It is the one place ADR-0008 already allows an
+   *Ruled (a) first, 6 December 2026, as recommended.* It is the one place ADR-0008 already allows an
    order to be set, and a wrong count there costs attention, not truth.
 4. **Who judges a hard claim: whoever turns up, or a panel drawn by lot?**
    (a) A node may draw a panel by lot from its roll, as a pluggable policy
    with none built in.
    (b) Always whoever turns up.
    (c) The lot is required for any judgement that is scored.
-   *Recommended: (a).* It is the author's own lot-then-vote order and the
+   *Ruled (a), 6 December 2026, as recommended.* It is the author's own lot-then-vote order and the
    strongest answer here to an organised crowd, but a small node may have no
    roll large enough to draw from.
 5. **Is a changed mind a failure?**
@@ -394,7 +399,7 @@ recommended answers and change with the rulings.
    failure; an unstated reversal is a self-contradiction.
    (b) Every reversal is a failure, as for observations.
    (c) No reversal of a judgement or preference is ever a failure.
-   *Recommended: (a).* Under (b) nobody could learn; under (c) a covert
+   *Ruled (a), 6 December 2026, as recommended.* Under (b) nobody could learn; under (c) a covert
    source could say both things and be held to neither.
 6. **ADR-0007 section 1 has a person enrol each source by hand, and refuses
    a report from a source nobody enrolled. Enrolment grants no trust, but
@@ -408,7 +413,8 @@ recommended answers and change with the rulings.
    (b) Keep enrolment by hand, as a limit on a node's attention rather than
    a grant of trust.
    (c) Pluggable, with (b) as the default until (a) is built and guarded.
-   *Recommended: (a), by a short record of its own that amends ADR-0007.*
-   Since enrolment gives nothing, admitting unknown sources as leads gives
-   nothing away, and it removes the last hand-kept list. This record does
-   not depend on the answer: its roll is read from verification either way.
+   *Ruled (a), 6 December 2026, as recommended, by a short record of its
+   own that amends ADR-0007: ADR-0010.* Since enrolment gives nothing,
+   admitting unknown sources as leads gives nothing away, and it removes
+   the last hand-kept list. This record does not depend on the answer: its
+   roll is read from verification either way.
