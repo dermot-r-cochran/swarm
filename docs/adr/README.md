@@ -19,3 +19,4 @@ implementation in this repository.
 - [ADR-0006: A peer network, if one is built, has hybrid-agents as its nodes](0006-peer-network-of-hybrid-agent-nodes.md) — Accepted
 - [ADR-0007: Trust in an edge node rests on its behaviour over time and its consistency with other data](0007-trust-in-edge-nodes.md) — Accepted
 - [ADR-0008: The edge network is a knowledge graph mediated by trust, and each node holds its own view of it](0008-trust-mediated-knowledge-graph.md) — Proposed
+- [ADR-0009: People and machines are sources alike, and a vote is a report, never a weight](0009-hybrid-network-of-people-and-machines.md) — Proposed
