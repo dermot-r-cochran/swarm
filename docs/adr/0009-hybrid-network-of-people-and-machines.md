@@ -67,12 +67,13 @@ The following are FACT about the code and records as they stand (`main` at
 ### 1. A person is a source like any other
 
 A person who takes part in the network is recorded at a receiving node as a
-source (on its first report, by the node itself, ADR-0010 amending ADR-0007
-section 1; the sixth point settled below)
-and held to ADR-0007 whole: neutral and unverified at first, a record
-per (source, context, facet) built only from the receiving node's own checks,
-audits by lot for life, suspension on a failed check, self-contradiction or
-drift, a ceiling below 1, and no transfer between contexts.
+source (today by enrolment, ADR-0007 section 1; once ADR-0010, which amends
+that section, is built, by the node itself on the source's first report: the
+sixth point settled below) and held to ADR-0007 whole: neutral and
+unverified at first, a record per (source, context, facet) built only from
+the receiving node's own checks, audits by lot for life, suspension on a
+failed check, self-contradiction or drift, a ceiling below 1, and no
+transfer between contexts.
 
 - **Being human is not a trust class.** It adds no weight and removes none.
   Whether a source is a person is itself a claim, which a machine can make
@@ -167,6 +168,13 @@ voting belongs in the network, and where the Voting repository fits.
   the count closes. Each is appended with who or what declared it. Nothing
   is open to a count unless the node declared it so. These are settings of
   the node's own behaviour; none grants any participant anything.
+- **A count decides only the order and share of checks beyond the lot.**
+  That is the one choice a node may open to a count: which leads, contexts
+  or topics its checks beyond the audits drawn by lot go to first, and in
+  what share. It is where ADR-0008 section 7 already lets an order be set,
+  and a wrong count there costs attention, not truth. Opening any other
+  choice to a count would be a new decision with its own record (the third
+  point settled below).
 - **The roll is derived, never written.** A source's ballot is counted if,
   when the count closes, the source is verified at this node in the count's
   context (ADR-0007, section 3). The roll is therefore read from the node's
@@ -194,7 +202,7 @@ voting belongs in the network, and where the Voting repository fits.
 
 ### 6. Many accounts and organised crowds
 
-Names are cheap, and a crowd can be organised. Three separate defences, none
+Names are cheap, and a crowd can be organised. Four separate defences, none
 resting on a key or on proof that an account is a person:
 
 - **For beliefs, numbers already count for nothing.** Section 3 gives every
@@ -216,6 +224,13 @@ resting on a key or on proof that an account is a person:
   correlation group. How a group is then counted is the node's electorate
   rule, which is pluggable; the default is one ballot for the group (the
   second point settled below).
+- **A hard claim may be judged by a panel drawn by lot.** When a node wants
+  people's judgement on a claim it cannot easily check, it may draw a panel
+  by lot from its roll rather than take whoever turns up, because a crowd
+  that organises itself is the crowd that turns up. The draw is a pluggable
+  policy and none is built in; a panel's size is the node's own figure
+  (section 8), and a small node may have no roll large enough to draw from
+  (the fourth point settled below).
 
 A crowd can still waste a node's attention by raising leads. How many leads
 a node holds, and how many it takes from one source or group, are its own
@@ -335,8 +350,10 @@ from it. It is named only so that a reader does not take it for the plug-in.
 - Nothing in `episteme` changes on acceptance alone, and nothing changes in
   Voting.
 - Settled by the author, 6 December 2026 ("All as recommended"), on the six
-  points this record first left open. It stays Proposed until its code and
-  guards exist, as ADR-0008 does and as ADR-0006 and ADR-0007 were accepted.
+  points this record first left open; sections 1 to 7 state them.
+- The record stays Proposed until its code and guards exist. That is this
+  repository's convention (ADR-0006 and ADR-0007 were accepted once built,
+  and ADR-0008 stays Proposed after its rulings), not a ruling of 6 December.
 - Guards, to land in `tests/test_edge.py` with the build, as ADR-0006 and
   ADR-0007's did:
   - any number of judgements for a claim leaves the belief it is about
