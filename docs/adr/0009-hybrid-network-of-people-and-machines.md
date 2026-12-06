@@ -334,6 +334,9 @@ from it. It is named only so that a reader does not take it for the plug-in.
 
 - Nothing in `episteme` changes on acceptance alone, and nothing changes in
   Voting.
+- Settled by the author, 6 December 2026 ("All as recommended"), on the six
+  points this record first left open. It stays Proposed until its code and
+  guards exist, as ADR-0008 does and as ADR-0006 and ADR-0007 were accepted.
 - Guards, to land in `tests/test_edge.py` with the build, as ADR-0006 and
   ADR-0007's did:
   - any number of judgements for a claim leaves the belief it is about
