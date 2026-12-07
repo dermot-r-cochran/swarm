@@ -78,6 +78,9 @@ where:
 - `tests/` – unit tests for all modules (`.github/scripts/check_docs.py` fails CI if a module
   in `episteme/` has no `tests/test_<module>.py`)
 - `docs/adr/` – architectural decision records
+- `docs/case-studies/` – illustrative cases read against the ADRs; not tests or decisions
+  ([the memory card that was right](docs/case-studies/the-memory-card-that-was-right.md):
+  trust per source and facet, confidence per claim, calibration)
 
 ## Population synthesis
 
