@@ -20,9 +20,7 @@ the design: *"as simple as possible but no simpler than that"* (he gave it
 as a quote from Einstein; the wording is the common paraphrase). He asked
 that the risks and the benefits both be considered.
 
-This record reads those sentences together as follows.
-
-The reading is
+This record reads those sentences together as follows. The reading is
 Claude's, and the points it turns on are put to the author at the end.
 
 - **Static publishing is the default and stays.** What is meant for anyone
