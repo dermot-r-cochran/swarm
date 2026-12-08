@@ -1,5 +1,6 @@
 """
-The edge node: ADR-0006 and ADR-0007, accepted on 23 November 2026.
+The edge node: ADR-0006 and ADR-0007, accepted on 23 November 2026, and
+ADR-0011, accepted on 8 December 2026.
 
 A node's receiving side, and the packet it reads from a hybrid-agent report.
 It gains the package no dependency: hybrid-agent is run as a separate program
@@ -84,6 +85,14 @@ cryptographic signatures - key management is a weak link."* So:
   ``receive`` which channel a packet came by, the source is the name with the
   channel (``source_id``), and the same name on another channel is another
   source. No integrity check is counted on for either (ADR-0011 s. 9).
+- **A floor may refuse and can never grant** (ADR-0011 s. 5). A person may
+  record a context the node admits no source's report in, whatever the
+  source's record (``SourceLedger.refuse``); only a person's appended entry
+  ends it. It changes no record, and the node's own observations still count.
+- **Too closed and too open are both made visible** (ADR-0011 s. 7).
+  ``EdgeNode.hearing`` reads, when asked, the contexts in which the node
+  would admit no one, and the admitted weight no ground truth has touched.
+  Neither has a limit built in and neither is kept.
 
 The cryptographic layer
 -----------------------
@@ -653,6 +662,7 @@ class SourceLedger:
         self._suspended: set[tuple[str, str]] = set()
         self._groups: dict[str, str] = {}
         self._revoked: set[str] = set()
+        self._refused: set[str] = set()
         self._conn: sqlite3.Connection | None = None
         if db_path is None:
             return
@@ -723,6 +733,10 @@ class SourceLedger:
         elif entry.action == "suspend":
             self._verified.discard(pair)
             self._suspended.add(pair)
+        elif entry.action == "refuse":
+            self._refused.add(entry.context)
+        elif entry.action == "lift refusal":
+            self._refused.discard(entry.context)
         else:  # "check": the only other action _append is given
             self._counts[(entry.node_id, entry.context, entry.facet)] = (entry.alpha, entry.beta)
             if entry.check == "ground truth" and entry.passed:
@@ -778,6 +792,38 @@ class SourceLedger:
 
     def revoke(self, node_id: str, *, reason: str) -> None:
         self._append(RecordEntry("revoke", node_id, reason))
+
+    # --- the floor: refusals a person keeps, which no record lifts ---------
+
+    def refuse(self, context: str, *, reason: str) -> None:
+        """Refuse every source's reports in *context*, whatever their records (ADR-0011 s. 5).
+
+        *context* is a kind of observation, or a kind narrowed as a ``Route``
+        narrows it; refusing a kind refuses every narrowing of it. A refusal
+        only refuses: it changes no record, and while it stands what arrives
+        in the context is held as leads. The node's own observations are not
+        a source's reports and are untouched. Nothing but ``lift_refusal``
+        ends it: no check, no record and no restart.
+        """
+        if not context.strip():
+            raise ValueError("a refusal names a context")
+        if context in self._refused:
+            raise ValueError(f"context {context!r} is already refused")
+        self._append(RecordEntry("refuse", "", reason, context))
+
+    def lift_refusal(self, context: str, *, reason: str) -> None:
+        """End a refusal a person made. Each source is then heard at what its record allows."""
+        if context not in self._refused:
+            raise ValueError(f"context {context!r} is not refused")
+        self._append(RecordEntry("lift refusal", "", reason, context))
+
+    def is_refused(self, context: str) -> bool:
+        """Whether the floor refuses *context*, itself or through its kind."""
+        return context in self._refused or context.split("@", 1)[0] in self._refused
+
+    @property
+    def refusals(self) -> tuple[str, ...]:
+        return tuple(sorted(self._refused))
 
     # --- what the node records: outcomes it checked itself ----------------
 
@@ -894,6 +940,18 @@ class SourceLedger:
     def is_verified(self, node_id: str, context: str) -> bool:
         return (node_id, context) in self._verified
 
+    def heard_in(self, context: str) -> tuple[str, ...]:
+        """The sources whose reports would be admitted in *context* now, in id order."""
+        if self.is_refused(context):
+            return ()
+        return tuple(sorted(n for n, c in self._verified
+                            if c == context and n not in self._revoked))
+
+    def ground_truth_passed(self, node_id: str, context: str) -> bool:
+        """Whether a ground-truth check has ever found the pair right. Read from the entries."""
+        return any(e.action == "check" and e.check == "ground truth" and e.passed
+                   and (e.node_id, e.context) == (node_id, context) for e in self._entries)
+
     def facet(self, node_id: str, context: str, facet: str) -> Fraction:
         """One facet's mean, held under the ceiling. Neutral 1/2 before any check of it."""
         if facet not in self.policy.facet_names:
@@ -994,6 +1052,8 @@ class Offer:
     weight: Fraction
     #: The context trust was held in for this offer, recorded on the evidence.
     context: str = ""
+    #: Why the offer was silenced, where the node silenced it.
+    note: str = ""
 
 
 @dataclass(frozen=True)
@@ -1069,6 +1129,30 @@ class Outcome:
     applied: Fraction
     revised: bool
     reason: str
+
+
+#: The reason given for an item held as a lead because the floor refuses its context.
+REFUSED_BY_FLOOR = "lead: this node's floor refuses the context"
+
+
+@dataclass(frozen=True)
+class Hearing:
+    """How open or closed a node is running, computed when asked for (ADR-0011 s. 7).
+
+    Nothing here has a limit built in, and nothing is kept: each field is read
+    from the node's routes, its ledger and its memory at the time of asking.
+    """
+
+    #: Contexts of the node's routes in which no source would be admitted now.
+    #: Too closed shows here.
+    unheard: tuple[str, ...]
+    #: Those of them the node's own floor refuses.
+    refused: tuple[str, ...]
+    #: Weight admitted from sources into beliefs the node holds.
+    admitted: Fraction
+    #: The part of it from a source no ground-truth check has yet found right
+    #: in that context. Too open shows here.
+    untouched: Fraction
 
 
 @dataclass(frozen=True)
@@ -1232,7 +1316,7 @@ class EdgeNode:
         at the start of the round, in another group. What is learned moves
         the record for later rounds; this round's weights are already set,
         except that a source the checks suspend is silenced at once
-        (``_silence_suspended``).
+        (``_silence``).
         """
         verified = {
             (s.node_id, s.context)
@@ -1271,20 +1355,27 @@ class EdgeNode:
                         (s.node_id, s.item.item_id, ref.node_id, ref.item.item_id)
                     )
 
-    def _silence_suspended(self) -> None:
-        """Turn the pending offers of a source suspended in this round into leads.
+    def _silence(self) -> None:
+        """Turn into leads the pending offers the node must not admit this round.
 
-        An offer is weighed on arrival, before the round's checks. A source
-        those checks suspend is unverified at once (ADR-0007 s. 8), so what it
+        Two cases, and nothing else is weighed again. A source the round's
+        checks suspended is unverified at once (ADR-0007 s. 8), so what it
         sent in this same round moves no belief: before 8 December 2026 the
         report that got a source suspended was still applied at the weight
-        the source had held (ADR-0011 s. 6). Nothing else is weighed again.
+        the source had held (ADR-0011 s. 6). And a context the node's floor
+        refuses admits no source's report, whatever its record (ADR-0011
+        s. 5). The node's own items are neither.
         """
-        self._pending = [
-            o if o.node_id == SELF or self.ledger.is_verified(o.node_id, o.context)
-            else replace(o, weight=Fraction(0))
-            for o in self._pending
-        ]
+        def silenced(o: Offer) -> Offer:
+            if o.node_id == SELF:
+                return o
+            if self.ledger.is_refused(o.context):
+                return replace(o, weight=Fraction(0), note=REFUSED_BY_FLOOR)
+            if not self.ledger.is_verified(o.node_id, o.context):
+                return replace(o, weight=Fraction(0))
+            return o
+
+        self._pending = [silenced(o) for o in self._pending]
 
     def _check_against_own_history(
         self, s: _Seen, compare: Callable[[Item, Item], Fraction | None]
@@ -1345,7 +1436,7 @@ class EdgeNode:
     def close_round(self) -> list[Outcome]:
         """Check consistency, aggregate the round's offers and apply the awards."""
         self._check_consistency()
-        self._silence_suspended()
+        self._silence()
         self._seen = []
         awards, _ = aggregate(self._pending, self._used, self.ledger.policy.cap)
         self._pending = []
@@ -1354,7 +1445,8 @@ class EdgeNode:
         for award in awards:
             o = award.offer
             if award.applied == 0:
-                reason = award.reason if o.weight else "lead: source not verified in this context"
+                reason = (award.reason if o.weight
+                          else o.note or "lead: source not verified in this context")
                 outcomes.append(Outcome(o.node_id, o.item.item_id, o.belief_id, o.supporting,
                                         o.weight, award.applied, False, reason))
                 continue
@@ -1408,6 +1500,36 @@ class EdgeNode:
             return []
         self._flag_for_review(node_id)
         return self.resting_on(node_id)
+
+    def hearing(self) -> Hearing:
+        """How much the node is not hearing, and how much it admitted unchecked by ground truth.
+
+        The two ways a setting can fail, made visible (ADR-0011 s. 7): a node
+        deaf in its contexts is running too closed, and one whose admitted
+        weight rests on sources that only ever agreed with others is running
+        more open than it may think. Read from the stores, so it is the same
+        after a restart; an evidence record held by several beliefs counts
+        once.
+        """
+        contexts = sorted({r.kind if not r.context else f"{r.kind}@{r.context}"
+                           for r in self.routes})
+        evidence_ids = {e for b in self.memory.list_beliefs()
+                        for e in (*b.evidence_ids, *b.counter_evidence_ids)}
+        admitted = untouched = Fraction(0)
+        for evidence_id in sorted(evidence_ids):
+            evidence = self.memory.get_evidence(evidence_id)
+            if evidence is None or evidence.node in ("", SELF):
+                continue
+            weight = Fraction(evidence.reliability)
+            admitted += weight
+            if not self.ledger.ground_truth_passed(evidence.node, evidence.kind):
+                untouched += weight
+        return Hearing(
+            unheard=tuple(c for c in contexts if not self.ledger.heard_in(c)),
+            refused=tuple(c for c in contexts if self.ledger.is_refused(c)),
+            admitted=admitted,
+            untouched=untouched,
+        )
 
     def resting_on(self, node_id: str) -> list[str]:
         """Belief ids holding evidence from *node_id*, for a person to review, most recent first.

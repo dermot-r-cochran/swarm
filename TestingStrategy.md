@@ -16,7 +16,7 @@ future change breaches an ADR, not to exercise a feature.
 One test file per module (plus `test_public_api.py` for the package's
 exported surface, `test_properties.py` for the property suite,
 `test_edge_breaks.py` for the breaks of the edge node that got through and
-`test_check_docs.py` for the doc check), 344 tests total:
+`test_check_docs.py` for the doc check), 349 tests total:
 
 - `test_models.py` — validation invariants on the dataclasses: reliability and
   confidence bounded to [0, 1] with boundary values, string→enum coercion,
@@ -130,11 +130,12 @@ exported surface, `test_properties.py` for the property suite,
   ADR-0008 that hold against today's code: a peer's stated trust or belief
   changes nothing of the receiver's and is held only as a claim, and the
   node keeps no store beside its memory and its ledger, and since 2026-12-08
-  three tests for the Proposed ADR-0011: a route has nowhere to name a
-  source or a role and an enrolment label changes nothing admitted; a report
-  that gets its source suspended moves no belief, even from a forger who
-  passes the integrity check; and a known name on another channel is another
-  source. Admission: a hypothesis is held as a `Claim` and
+  the eight guards of ADR-0011 (accepted that day; it names them): a route
+  names no source or role; the module sends nothing; the floor refuses
+  whatever the record and never grants; a report that gets its source
+  suspended moves no belief; a known name on another channel is another
+  source; an unheard context and untouched admitted weight are visible; and
+  a remote model is a source like any other. Admission: a hypothesis is held as a `Claim` and
   never stored as a belief; unenrolled, forged and revoked packets are
   refused whole. Trust from behaviour and consistency: a new source is neutral
   and unverified and sends only leads; no ledger method takes a figure, a
