@@ -26,7 +26,8 @@ AES standard has a secret back door"*, and *"Context is Edge AI where even a
 remote LLM could be impersonated"*. Sections 9 and 10 take them up.
 
 This record reads those sentences together as follows. The reading is
-Claude's, and the points it turns on are put to the author at the end.
+Claude's; the points it turns on were put to the author and are settled at
+the end.
 
 - **Static publishing is the default and stays.** What is meant for anyone
   is published as fixed, read-only content. Reading it needs no account, no
@@ -430,38 +431,42 @@ is relied on here.
     belief moves (section 6);
   - the two figures of section 7 are computed from the memory and the ledger
     and add no store.
+- Settled by the author, 8 December 2026 ("Yes, as recommended"), on every
+  point this record first left open; the last section states them.
 - Its wording was chosen by Claude on 8 December 2026 to carry the author's
   sentences of that day; it is his to amend.
 
-## Points for the author's ruling
+## Settled by the author
 
-Sections 1 to 10 are written to the recommended answer in each case. Point
-5 is settled.
+The author, 8 December 2026: *"Yes, as recommended"*, on the points this
+record left open. Point 5 he had settled earlier the same day. Sections 1 to
+10 are written to those answers. Each point is kept below with its options
+and reasoning, and its ruling. Nothing in this record is left open.
 
 1. **What does "replaced" cover?**
    (a) Decisions between participants: admit, ask, share. Device and
    transport protections stay outside and grant no standing.
    (b) Every protection, including those below the node.
-   *Recommended: (a).* Nothing here could carry (b), and nothing tests it.
+   *Ruled (a), as recommended.* Nothing here could carry (b), and nothing tests it.
 2. **Material that is neither public nor kept on the device.**
    (a) No such class: public or local, nothing between.
    (b) Share routes, pluggable, none built in, failing closed on an
    unchecked facet.
    (c) Shared at the recipient's trust weight, as reports are admitted.
-   *Recommended: (a) for now.* (c) treats accuracy as discretion. (b) is a
+   *Ruled (a) for now, as recommended.* (c) treats accuracy as discretion. (b) is a
    mechanism nothing needs yet, so by the author's test it waits for a
    shown need and a record of its own, bound to fail closed (section 4).
 3. **A static floor.**
    (a) None beyond ADR-0007 section 10.
    (b) A pluggable floor that only refuses, none built in.
    (c) A built-in list.
-   *Recommended: (b).* It is the one addition that passes the test: (a) is
+   *Ruled (b), as recommended.* It is the one addition that passes the test: (a) is
    simpler but leaves no answer that holds whatever the evidence, and (c)
    builds in a list nobody has asked for.
 4. **A context with no verified source.**
    (a) Hold beliefs, take leads, report that no one is heard.
    (b) Let a node's `Policy` admit unverified reports at a low weight.
-   *Recommended: (a).* (b) breaches an ADR-0007 floor.
+   *Ruled (a), as recommended.* (b) breaches an ADR-0007 floor.
 5. **Suspension through impersonation.** *Settled, 8 December 2026: "Both,
    as recommended".* The two changes of section 6 are built. ADR-0007
    section 8 stands: a self-contradiction still suspends. The first draft
@@ -471,18 +476,18 @@ Sections 1 to 10 are written to the recommended answer in each case. Point
    weight is untouched by ground truth).**
    (a) Computed on request, no limit built in.
    (b) Not provided.
-   *Recommended: (a).* They are what makes "too open" and "too closed"
+   *Ruled (a), as recommended.* They are what makes "too open" and "too closed"
    visible, and they cost no store and no setting.
 7. **Does a cryptographic session count as a channel?**
    (a) No. Only a channel the node observes itself counts; every arrival
    known only by a session is one shared channel.
    (b) Yes, as a weaker channel.
-   *Recommended: (a).* (b) rests a source's identity on a cipher, which
+   *Ruled (a), as recommended.* (b) rests a source's identity on a cipher, which
    section 9 assumes away.
 8. **A remote model's output.**
    (a) Claims only, unless a node declares a kind for it with a route and a
    comparator, and then weighed like any report.
    (b) Never admitted as evidence, whatever a node declares.
-   *Recommended: (a).* It adds no mechanism: a declared kind is what any
+   *Ruled (a), as recommended.* It adds no mechanism: a declared kind is what any
    report already needs. (b) is simpler still but forbids a node from
    checking a model it could check.
