@@ -1079,25 +1079,55 @@ def test_a_route_names_what_a_belief_relies_on_and_never_who_may_send():
     assert ledger.facets("edge-a", KIND) == ledger.facets("edge-b", KIND)
 
 
-def test_a_name_with_no_verifier_can_be_spent_and_suspended_by_whoever_claims_it():
-    """ADR-0011 section 6, a limit stated as FACT and not a property wanted: a
-    name is a claim (ADR-0007 section 1), so where no integrity check is
-    enrolled, anyone who reaches the node can send a report under a verified
-    source's name. It is admitted once at that source's weight, within the
-    caps, and if it contradicts what the source said the source is suspended
-    until a ground-truth check, with the belief listed for review. Where a
-    verifier is enrolled the same packet is refused whole and nothing moves."""
+def test_a_report_that_gets_its_source_suspended_moves_no_belief():
+    """ADR-0011 section 6, and ADR-0007 section 8's "at once". A name is a
+    claim, and ADR-0011 section 9 assumes an integrity check can be forged, so
+    the forger here is given the key. A contradiction under a verified
+    source's name suspends the source, as it must: the node cannot tell two
+    claimants of one name on one channel apart. The report that did it is a
+    lead and moves nothing. Until 8 December 2026 it was applied at the weight
+    the source had held. What the forger still gains is the suspension."""
     for signed in (False, True):
         hub, belief_id = _hub(["edge-a"], signed=signed)
         assert hub.receive(_packet("edge-a", _distinct_report("first"), signed=signed))
         hub.close_round()
         before = hub.memory.get_belief(belief_id).confidence
-        forged = en.packet_from_report(  # sent by someone else, with no key
-            "edge-a", None, _distinct_report("second", p95_change=-30.0), sent_at="t")
-        assert hub.receive(forged) is (not signed)
-        hub.close_round()
-        after = hub.memory.get_belief(belief_id).confidence
-        assert (after == before) is signed and after <= before
-        assert hub.ledger.is_verified("edge-a", KIND) is signed
-        assert _findings(hub, "edge-a") == ([] if signed else ["self-contradiction"])
-        assert hub.review == ([] if signed else [belief_id])
+        forged = _packet("edge-a", _distinct_report("second", p95_change=-30.0), signed=signed)
+        assert hub.receive(forged)
+        (outcome,) = hub.close_round()
+        assert outcome.applied == 0 and not outcome.revised
+        assert outcome.reason == "lead: source not verified in this context"
+        assert hub.memory.get_belief(belief_id).confidence == before
+        assert not hub.ledger.is_verified("edge-a", KIND)
+        assert _findings(hub, "edge-a") == ["self-contradiction"]
+        assert hub.review == [belief_id]
+
+
+def test_a_known_name_on_another_channel_is_another_source():
+    """ADR-0011 section 6: where the node says which channel a packet came
+    by, the source is the name with the channel. A known name arriving by a
+    channel it was not recorded on holds none of the record, so it can
+    neither spend it nor suspend it. The channel is the receiving node's own
+    statement, and a name cannot be shaped to look like one."""
+    wired = en.source_id("edge-a", "port-1")
+    assert wired == "edge-a via port-1" and en.source_id("edge-a") == "edge-a"
+    with pytest.raises(ValueError, match="may not contain"):
+        en.source_id("edge-a via port-1", "radio")
+    hub, belief_id = _hub([wired], signed=False)
+    first = _packet("edge-a", _distinct_report("first"), signed=False)
+    assert hub.receive(first, channel="port-1")
+    (outcome,) = hub.close_round()
+    assert outcome.node_id == wired and outcome.applied == ONE_PASS
+    before = hub.memory.get_belief(belief_id).confidence
+    forged = _packet("edge-a", _distinct_report("second", p95_change=-30.0), signed=False)
+    assert not hub.receive(forged, channel="radio")
+    assert not hub.receive(forged)  # nor with no channel stated
+    shaped = _packet("edge-a via port-1", _distinct_report("third", p95_change=-30.0),
+                     signed=False)
+    assert not hub.receive(shaped) and not hub.receive(shaped, channel="radio")
+    assert hub.refused == [("edge-a via radio", "not enrolled"), ("edge-a", "not enrolled"),
+                           ("edge-a via port-1", "not enrolled")] * 1 + [
+                           ("edge-a via port-1", "not enrolled")]
+    assert hub.close_round() == []
+    assert hub.memory.get_belief(belief_id).confidence == before
+    assert hub.ledger.is_verified(wired, KIND) and _findings(hub, wired) == []

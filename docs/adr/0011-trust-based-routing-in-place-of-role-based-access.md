@@ -20,6 +20,11 @@ the design: *"as simple as possible but no simpler than that"* (he gave it
 as a quote from Einstein; the wording is the common paraphrase). He asked
 that the risks and the benefits both be considered.
 
+Two further sentences the same day set the threat this record is held to:
+*"Assume that existing asymmetric cryptography can be broken and that the
+AES standard has a secret back door"*, and *"Context is Edge AI where even a
+remote LLM could be impersonated"*. Sections 9 and 10 take them up.
+
 This record reads those sentences together as follows. The reading is
 Claude's, and the points it turns on are put to the author at the end.
 
@@ -57,12 +62,18 @@ The following are FACT about the code as it stands (`main` at #61):
   code that decides what a node sends to whom.
 - `Policy` has ten fields and no defaults. A node also supplies a comparator
   and a drift measure per kind of observation, and its routes.
-- Where no integrity check is enrolled for a source, a report under its name
-  from anyone is admitted once at that source's weight, within the caps, and
-  one that contradicts the source's earlier report suspends it
-  (`test_a_name_with_no_verifier_can_be_spent_and_suspended_by_whoever_claims_it`).
-  ADR-0007 section 1 already says a name is a claim; the test shows what the
-  claim can cost.
+- A report under a source's name from anyone who can pass, or is not asked
+  for, its integrity check is taken as that source's. ADR-0007 section 1
+  already says a name is a claim. Until this record's change of 8 December
+  2026, a forged report that contradicted the source both suspended it and
+  was applied at the weight the source had held. It now suspends and moves
+  nothing (`test_a_report_that_gets_its_source_suspended_moves_no_belief`).
+- A hypothesis in a report, which is where a language model's output
+  arrives, is held as a `Claim` and never stored as a belief
+  (`test_a_hypothesis_is_held_as_a_claim_and_never_stored_as_a_belief`).
+- The one integrity scheme in the package is HMAC with SHA-256. The lot for
+  audits is a SHA-256 hash keyed by a salt that stays on the node. No
+  asymmetric scheme and no AES is used anywhere in `episteme`.
 
 ## Decision
 
@@ -107,7 +118,7 @@ file) are outside this record. They may be used, they protect a channel or a
 device, and they grant no standing. This record does not claim to replace
 them, and nothing in this repository tests them.
 
-### 4. Confidentiality: the answer is two classes, and the middle is kept small
+### 4. Confidentiality rests on material not moving
 
 This is where trust-based routing is weakest, and the record says so rather
 than stretching the mechanism.
@@ -118,20 +129,38 @@ than stretching the mechanism.
   shared. A facet that cannot be checked cannot be earned.
 - **Disclosure cannot be undone.** A wrongly admitted report is countered by
   later evidence and listed for review. Nothing recalls what was sent.
+- **Encryption is not counted on** (section 9). What travels is taken to be
+  readable by someone it was not meant for.
 
-So the default has two classes and no third. What is public is published
-statically (section 1). Everything else stays on the device, as ADR-0008
-section 3 already has it: beliefs, trust and the ledger never cross. The
-middle class, material shared with some and not others, is where role-based
-access lived and grew. It is not given a mechanism by default.
+So there are two classes and no third, and the line between them is whether
+the material moves. **Whatever leaves a device is treated as published.**
+Everything else stays on the device, as ADR-0008 section 3 already has it:
+beliefs, trust and the ledger never cross. The middle class, material shared
+with some and not others, is where role-based access lived and grew. The
+need for it is reduced by three habits, in this order, and the first two
+need no mechanism at all:
+
+1. **Answer the question; do not hand over the data.** The node computes on
+   its own device and sends the result, as a packet already carries a digest
+   of a list and not the list. The node asks itself one thing of anything it
+   sends: would it publish this?
+2. **Publish later.** Much confidentiality is temporary. Material stays on
+   the device until it can be public and then goes out statically.
+3. **Hold less.** A device can be taken, and encryption at rest is not
+   counted on, so what a node no longer needs it does not keep. This is
+   about raw material; the beliefs, the revisions and the ledger stay
+   append-only (ADR-0002).
 
 No share mechanism is specified or built now. That is the simplest design
-that drops no safeguard, since keeping material on the device is the safe
-side. If a concrete need for the middle class is shown, it gets a record of
-its own, and that record is bound by one constraint set here: sharing fails
-closed. A facet the share relies on that has never been checked means no
-share, which is stricter than admission, where an unchecked facet neither
-raises nor lowers.
+that drops no safeguard. If a concrete need for the middle class is shown,
+it gets a record of its own, bound by what is set here. It fails closed: a
+facet the share relies on that has never been checked means no share, which
+is stricter than admission. Discretion has to be made checkable before it is
+relied on, for example by giving each recipient a distinguishably marked
+copy so that a leak that surfaces counts against that recipient. What is
+shared is bounded by what the recipient's record has earned. And it can
+protect nothing on a channel others can read. That is real machinery, which
+is why it waits.
 
 ### 5. A static floor may refuse and can never grant
 
@@ -158,13 +187,31 @@ It never falls back to admitting unverified reports. Asked about that
 context it can say that it is hearing no one there, which is the honest
 answer and not a fault.
 
-The same strictness can be turned against a node. Suspension is lifted only
-by ground truth, which may be scarce at the edge, and the last FACT in
-*Context* shows a source can be suspended by someone else speaking under its
-name. An integrity check for that source closes this, which is exactly the
-part ADR-0007 section 1 leaves to a signature: it protects the source's
-record from impersonation and adds no weight. A node chooses, per source,
-between that key to look after and that exposure.
+The same strictness can be turned against a node by someone speaking under
+a source's name. Two changes, built with this record on the author's word
+(8 December 2026, "Both, as recommended"), narrow that without resting on a
+key:
+
+- **A source suspended in a round is silenced in that round.** A report is
+  weighed when it arrives, before the round's checks. A source those checks
+  suspend is unverified at once (ADR-0007, section 8), so what it sent in
+  the same round is a lead and moves no belief. A forged contradiction can
+  therefore no longer spend the record of the source it impersonates.
+- **Where the node states a channel, the source is the name with the
+  channel.** The channel is the receiving node's own statement of how a
+  packet reached it (a port, a link it hears directly), never anything read
+  from the packet. A known name arriving by a channel it was not recorded
+  on is another source: unknown, refused today, and a neutral lead once
+  ADR-0010 is built. It holds none of the first one's record and can
+  neither spend nor suspend it. This adds no setting.
+
+What is left is stated, not solved. Someone on the same channel as a
+source, using its name, can still get it suspended, and only ground truth
+lifts a suspension. Suspending is the right response: the node cannot tell
+the two apart, and a name two parties speak under is not a source it can
+weigh. The cost is availability, never a moved belief. Telling sources
+apart by the style of their reports was considered and left out: it can be
+imitated, and it would add machinery that fails section 7's test.
 
 ### 7. Complexity is counted as a risk, in both directions
 
@@ -172,8 +219,8 @@ The author's principles of 8 December 2026 are taken as rules for this
 design, not only as the case against the one it replaces.
 
 - **As simple as possible, but no simpler.** Each mechanism here was put to
-  that test. Share routes failed it and are left out (section 4): nothing
-  needs them yet. The refusing floor passed it (section 5): without it
+  that test. A share mechanism failed it and is left out (section 4):
+  nothing needs it yet. The refusing floor passed it (section 5): without it
   there is no answer that holds whatever the evidence. Nothing is added to
   admission, suspension or the lot, and no floor of ADR-0007 is given up.
 
@@ -207,6 +254,75 @@ remove.
 This record adds no figure. Anything it needs is a setting of the node's
 `Policy`, within ADR-0007 section 10's floors, or is fuzzy.
 
+### 9. The design is held to the assumption that the ciphers fail
+
+The author's assumption, 8 December 2026: existing asymmetric cryptography
+can be broken, and AES has a secret back door. It is taken as given. Nothing
+here argues whether it is true.
+
+Read plainly, it means: a signature under an asymmetric scheme can be
+forged, a key agreed that way can be learned, and anything encrypted with
+AES in transit or at rest can be read by whoever holds the back door. Hashes
+are not named by the assumption. The design does not lean on that gap: it
+treats any integrity check as one that may be forged.
+
+| Mechanism | Under the assumption | Why it holds, or what changes |
+| --- | --- | --- |
+| Weight of a report | holds | No weight ever came from a signature (ADR-0007, section 1; `test_a_signature_never_changes_an_items_weight`). |
+| Integrity check on a packet | fails as a barrier | A forger passes it, so every source is in the position of one with no check: section 6. The check still catches accidental damage. It was never a ground for trust and is not made one. |
+| Name plus channel | holds only for a channel the node observes itself | A port or a link the node hears directly is its own observation. A channel that is known only by a cryptographic session is no channel: every such arrival is one channel, shared with whoever can forge the session. |
+| Suspension, ceiling, caps, audits, consistency | hold | They are arithmetic on the node's own ledger. They bound what a forged report can do: one admission per group per round, the cap per group and belief, the ADR-0005 cap per record. |
+| The lot for audits | holds as far as the salt does | It rests on a hash and on a salt that never leaves the node. Where a platform's random source is itself built on AES, how unpredictable the salt is under the assumption is unknown; a node may supply its own salt. |
+| The ledger and the revision history | hold | Append-only by schema, not by cryptography. They are as safe as the device is. |
+| Kept on the device | holds only while the device is held | Encryption at rest is not counted on, so a taken device is a read device. Hence *hold less* (section 4). |
+| Encrypted transport | fails | Hence *whatever leaves a device is treated as published* (section 4). Encryption may still be used; nothing is rested on it. |
+| Static publication read over a network | integrity in transit fails | A reader may be served altered pages. It treats a publication as a source, checked like any other, so altered content shows as a source that stopped holding up. Who reads what is not hidden, and never was claimed to be. |
+| The software on a device | outside this record | Signed updates and secure boot rest on the same ciphers. ADR-0007 already assumes a device can be held and changed by someone else. |
+
+OPINION: the assumption costs this design little because the design was
+built to rest on behaviour. What it removes is the last comfort in section
+6: an integrity check does not close impersonation. What closes part of it
+is the channel, and what bounds the rest is that a forged report can
+suspend a source but cannot be believed in its place for long.
+
+### 10. A remote model is a source like any other
+
+The author, 8 December 2026: *"Context is Edge AI where even a remote LLM
+could be impersonated."* With section 9, nothing identifies a remote model
+but what it says: an endpoint, a certificate and an API key are claims.
+
+- **A remote model is recorded as a source**, by name and channel, neutral
+  and unverified, and held to ADR-0007 whole. Being a model from a known
+  maker is not a trust class, as being a person is not (ADR-0009, section
+  1).
+- **What it says arrives as proposals.** A hypothesis is held as a claim and
+  never stored as a belief (ADR-0006; the FACT in *Context*). So a model
+  that is impersonated can, today, add claims for a person to read and
+  nothing else.
+- **A node that wants to rely on a kind of model output declares it**, as a
+  kind with a route, a context and a comparator of its own. The output then
+  earns weight only as any report does: by holding up against the node's
+  own rules and observations, independent sources and ground truth.
+  Agreement between copies of one model is one correlation group and counts
+  once (ADR-0007, section 5).
+- **When its answers drift or contradict local checks**, nothing special
+  happens, which is the point. A mismatch with the node's own observation
+  is a dispute and lowers the record. Self-contradiction and drift suspend
+  it, and what it sent in that round moves nothing (section 6). Beliefs it
+  touched are listed for review and none is recomputed. Only ground truth
+  brings it back.
+- **The node must be able to do its work with the model silent.** A node's
+  own rules and observations come first, as `--rules-first` already has a
+  hybrid-agent run, and a remote model is an addition. With the model
+  suspended or unreachable, the node carries on and reports the questions
+  it could not answer as unknown.
+- **What is sent to a remote model has left the device** and is treated as
+  published (section 4). A node does not put into a prompt what it would
+  not publish.
+
+An impostor that answers well for a long time and then turns is the covert
+node of ADR-0007 section 8, and has no better remedy here than there.
+
 ## Benefits and risks
 
 Each line says what kind of claim it is (AGENTS.md 2). Nothing here is
@@ -223,6 +339,7 @@ measured unless a test is named.
 | Weight is a degree per context and facet, so a source can be relied on for a survey and not for an alarm without a role for each case. | FACT |
 | People and machines are held to one rule. | Design intent (ADR-0009) |
 | Static publishing has no access decision to get wrong and no trust state to depend on, and suits intermittent links and small memory. | THEORY; not measured here |
+| Little is lost if the ciphers fail (section 9): no weight, cap, check or record rests on one. | FACT that no weight does (the test above); the rest is a reading of the code, not an attack tried |
 
 ### Risks
 
@@ -233,8 +350,9 @@ measured unless a test is named.
 | **Many names and hidden common causes.** | Numbers count for nothing in a belief; declared groups count once; a cap per group. | Each undeclared group gets its own cap, so patient false names that are each verified can corroborate one another. No resistance to any share of hostile sources is claimed. |
 | **No guarantee in advance.** A role table can state "X cannot write Y" before anything happens. Routing states what the record showed. | ADR-0007 section 10's floors; the refusing floor of section 5. | For anything safety-critical the floor is the answer, and it is static. |
 | **Audit and compliance.** A reviewer who expects named roles, least privilege and separation of duties will not find them. | Every admission, check, suspension and revocation is an appended, attributed entry; "why was this heard" is answerable after the fact. | "Who could do this" has no list to read, only records to evaluate. No mapping to any compliance scheme is claimed. |
-| **Availability.** Trust that falls fast can leave a node deaf, and section 6's impersonation can be used to deafen it. | Own observations, static publication, an integrity check where a source matters. | Lifting a suspension needs ground truth, which may be far away. |
-| **Confidentiality.** | Two classes only: public, or kept on the device (section 4). | Where the middle class is truly needed, this design offers nothing yet, which is less than a role table does, and says so. |
+| **Availability.** Trust that falls fast can leave a node deaf, and impersonation on a shared channel can be used to deafen it (section 6). | Own observations, static publication, the channel as part of the source, and a forged report moving nothing. | Lifting a suspension needs ground truth, which may be far away. No integrity check is counted on to prevent it (section 9). |
+| **Confidentiality.** | Two classes only: whatever leaves is public, the rest is kept on the device, and the device holds less (section 4). | Where the middle class is truly needed, this design offers nothing yet, and says so. A taken device is a read device. |
+| **An impersonated remote model.** | Its output is a claim; a declared kind earns weight only by checks; the node works without it (section 10). | A patient impostor is the covert node again. A node that leans on a model for work its own rules cannot check has no check to catch it with. |
 | **Complexity moved, not removed.** Ten `Policy` fields without defaults, comparators and routes per kind, and one node's settings can be wrong silently. | Section 7; `Policy` refuses settings that change what the mechanism means (ADR-0007's guard). | A setting inside the floors can still be too lax or too strict for its context, and only use will show it. |
 | **A record about a person is personal data, and it is append-only.** | Nothing here. | Consent and erasure are unanswered, as ADR-0009 already states. |
 
@@ -271,7 +389,10 @@ is relied on here.
   two fail differently. No comparison has been measured.
 - **That it scales.** The argument is about what has to be kept by hand.
   Nothing has been run at any size.
-- **That device and transport protections are unnecessary** (section 3).
+- **That device and transport protections are unnecessary** (section 3), or
+  that any cipher is in fact broken (section 9 takes an assumption as given).
+- **That the design has been attacked.** Section 9 is a reading of the code
+  against an assumption. No forgery or break was attempted.
 - **That confidential material is protected by a trust record** (section 4).
 - **That any compliance requirement is met.**
 - **Anything about the author's own website or any deployed system.** The
@@ -282,18 +403,29 @@ is relied on here.
 - Nothing in `episteme` changes on acceptance alone. As ADR-0008 to ADR-0010
   do, the record stays Proposed until what it adds is built. That is the
   repository's convention, not a ruling.
-- Tests that hold against today's code, in `tests/test_edge.py`:
+- Built with this record, on the author's word of 8 December 2026: a source
+  suspended in a round is silenced in that round, and a source may be a name
+  with a channel (section 6). `EdgeNode.receive` gains an optional
+  `channel`; `episteme.edge.source_id` joins the two. No setting is added
+  and nothing changes for a node that states no channel, except that a
+  packet whose name is shaped like a name with a channel is refused.
+- Tests in `tests/test_edge.py`:
   - a route has nowhere to name a source, a role or a list, and the label a
     source was enrolled under changes nothing admitted from it (section 2):
     `test_a_route_names_what_a_belief_relies_on_and_never_who_may_send`;
-  - the limit of section 6, as it stands:
-    `test_a_name_with_no_verifier_can_be_spent_and_suspended_by_whoever_claims_it`.
-    This pins a known limit, not a wanted property. A change that closes the
-    limit changes this test in the same pull request.
+  - a report that gets its source suspended moves no belief, with or without
+    an integrity check the forger can pass (sections 6 and 9):
+    `test_a_report_that_gets_its_source_suspended_moves_no_belief`;
+  - a known name on another channel is another source and can neither spend
+    nor suspend the first (section 6):
+    `test_a_known_name_on_another_channel_is_another_source`.
 - Guards to land with the build:
   - a floor entry refuses whatever the source's record, and no call makes a
     floor entry admit, raise or lift anything (section 5);
   - nothing but a packet of ADR-0006's items leaves a node (section 4);
+  - a kind of model output declared with a route is admitted at no weight
+    until the node's own check verifies it, and copies of one model in one
+    group count once (section 10);
   - with no verified source in a context, no report is admitted there and no
     belief moves (section 6);
   - the two figures of section 7 are computed from the memory and the ledger
@@ -303,7 +435,8 @@ is relied on here.
 
 ## Points for the author's ruling
 
-Sections 1 to 8 are written to the recommended answer in each case.
+Sections 1 to 10 are written to the recommended answer in each case. Point
+5 is settled.
 
 1. **What does "replaced" cover?**
    (a) Decisions between participants: admit, ask, share. Device and
@@ -329,18 +462,27 @@ Sections 1 to 8 are written to the recommended answer in each case.
    (a) Hold beliefs, take leads, report that no one is heard.
    (b) Let a node's `Policy` admit unverified reports at a low weight.
    *Recommended: (a).* (b) breaches an ADR-0007 floor.
-5. **Suspension through impersonation where no integrity check is enrolled.**
-   (a) Leave ADR-0007 section 8 as it is, state the limit, and let a node
-   enrol an integrity check for a source it cannot afford to lose.
-   (b) Let a `Policy` have an unverifiable self-contradiction lower a record
-   without suspending.
-   *Recommended: (a).* (b) fails open: it gives a real covert source a way to
-   contradict itself cheaply. The cost of (a) is a key to look after for
-   that source, which is the cost the author's principle warns about, so it
-   is his to weigh.
+5. **Suspension through impersonation.** *Settled, 8 December 2026: "Both,
+   as recommended".* The two changes of section 6 are built. ADR-0007
+   section 8 stands: a self-contradiction still suspends. The first draft
+   recommended an integrity check for a source a node cannot afford to
+   lose; under section 9 that is withdrawn.
 6. **The two figures of section 7 (how much is unheard, how much admitted
    weight is untouched by ground truth).**
    (a) Computed on request, no limit built in.
    (b) Not provided.
    *Recommended: (a).* They are what makes "too open" and "too closed"
    visible, and they cost no store and no setting.
+7. **Does a cryptographic session count as a channel?**
+   (a) No. Only a channel the node observes itself counts; every arrival
+   known only by a session is one shared channel.
+   (b) Yes, as a weaker channel.
+   *Recommended: (a).* (b) rests a source's identity on a cipher, which
+   section 9 assumes away.
+8. **A remote model's output.**
+   (a) Claims only, unless a node declares a kind for it with a route and a
+   comparator, and then weighed like any report.
+   (b) Never admitted as evidence, whatever a node declares.
+   *Recommended: (a).* It adds no mechanism: a declared kind is what any
+   report already needs. (b) is simpler still but forbids a node from
+   checking a model it could check.
