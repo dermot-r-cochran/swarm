@@ -77,6 +77,13 @@ cryptographic signatures - key management is a weak link."* So:
   ``max_confidence_delta`` per record, and a report later checked wrong
   lowers the pair's trust. That bound is THEORY, pinned for the cap by a test,
   not a measured resistance to any attack.
+- **A forged report cannot spend the record it borrows, and a channel narrows
+  who can borrow it** (ADR-0011 s. 6, 8 December 2026). A source the round's
+  checks suspend is silenced in that round, so a contradiction sent under a
+  source's name suspends it and moves no belief. Where the node tells
+  ``receive`` which channel a packet came by, the source is the name with the
+  channel (``source_id``), and the same name on another channel is another
+  source. No integrity check is counted on for either (ADR-0011 s. 9).
 
 The cryptographic layer
 -----------------------
@@ -247,7 +254,7 @@ import json
 import os
 import sqlite3
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from fractions import Fraction
 from pathlib import Path
 from types import MappingProxyType
@@ -941,6 +948,20 @@ class SourceLedger:
 # ----------------------------------------------------------------------
 
 
+#: Joins a name and a channel in a source id. A packet's name may not hold it.
+CHANNEL_MARK = " via "
+
+
+def source_id(name: str, channel: str = "") -> str:
+    """The id a node records a source under: its name, with the channel if one is given.
+
+    A person enrols a source that is heard on a channel under this id.
+    """
+    if CHANNEL_MARK in name:
+        raise ValueError(f"a source name may not contain {CHANNEL_MARK!r}")
+    return name if not channel else f"{name}{CHANNEL_MARK}{channel}"
+
+
 @dataclass(frozen=True)
 class Route:
     """A person's declaration that items of *kind* bear on *belief_id*.
@@ -1095,8 +1116,15 @@ class EdgeNode:
     _used: dict[tuple[str, str], Fraction] = field(default_factory=dict)
     _evidence_from: dict[str, str] = field(default_factory=dict)
 
-    def receive(self, packet: Packet) -> bool:
+    def receive(self, packet: Packet, channel: str = "") -> bool:
         """Check a peer's packet and queue its items for the round.
+
+        *channel* is this node's own statement of how the packet reached it
+        (a port, a link, an upstream), never anything read from the packet.
+        Where one is given, the source is the name together with the channel
+        (``source_id``): a known name arriving by a channel it was not
+        recorded on is another source, which holds none of the first one's
+        record and can neither spend nor suspend it (ADR-0011 s. 6).
 
         Returns False, with the reason in ``refused``, if the packet is
         refused whole: unenrolled, revoked, or failing the integrity check
@@ -1105,43 +1133,48 @@ class EdgeNode:
         weight. Items from a source not yet verified for their kind are leads:
         offered at no weight, and still compared for consistency.
         """
-        if packet.node_id == SELF or not self.ledger.is_enrolled(packet.node_id):
+        if CHANNEL_MARK in packet.node_id:
+            # A name may not be shaped like a name with a channel.
             self.refused.append((packet.node_id, "not enrolled"))
             return False
-        if self.ledger.is_revoked(packet.node_id):
-            self.refused.append((packet.node_id, "revoked"))
+        source = source_id(packet.node_id, channel)
+        if packet.node_id == SELF or not self.ledger.is_enrolled(source):
+            self.refused.append((source, "not enrolled"))
             return False
-        if self.ledger.awaits_verifier(packet.node_id):
+        if self.ledger.is_revoked(source):
+            self.refused.append((source, "revoked"))
+            return False
+        if self.ledger.awaits_verifier(source):
             # Enrolled with a verifier the reopened record cannot hold: a
             # restart never turns an integrity check off.
-            self.refused.append((packet.node_id, "integrity: enrolled verifier not attached"))
+            self.refused.append((source, "integrity: enrolled verifier not attached"))
             return False
-        verifier = self.ledger.verifier(packet.node_id)
+        verifier = self.ledger.verifier(source)
         if verifier is None:
             integrity = "unchecked"
         else:
             if packet.scheme != verifier.scheme:
                 self.refused.append((
-                    packet.node_id,
+                    source,
                     f"integrity: scheme {packet.scheme!r} is not the enrolled {verifier.scheme!r}",
                 ))
                 return False
             if not verifier.verify(packet.body(), packet.signature):
-                self.refused.append((packet.node_id, "integrity: signature does not verify"))
+                self.refused.append((source, "integrity: signature does not verify"))
                 return False
             integrity = "verified"
-        self.received.append((packet.node_id, integrity))
+        self.received.append((source, integrity))
 
         for item in packet.items:
-            if self._audit_drawn(packet.node_id, item.item_id):
-                self.audits.append((packet.node_id, item.item_id))
-            self._queue(packet.node_id, item, None)
+            if self._audit_drawn(source, item.item_id):
+                self.audits.append((source, item.item_id))
+            self._queue(source, item, None)
         for text in packet.hypotheses:
             # A hypothesis is a proposal, never a belief (ADR-0006).
             self.claims.append(Claim(text=text, type=BeliefType.THEORY,
-                                     source=f"node:{packet.node_id}"))
+                                     source=f"node:{source}"))
         for text in packet.unknowns:
-            self.unknowns.append((packet.node_id, text))
+            self.unknowns.append((source, text))
         return True
 
     def observe_own(self, report: dict) -> None:
@@ -1197,7 +1230,9 @@ class EdgeNode:
 
         References are the node's own items and items from sources verified
         at the start of the round, in another group. What is learned moves
-        the record for later rounds; this round's weights are already set.
+        the record for later rounds; this round's weights are already set,
+        except that a source the checks suspend is silenced at once
+        (``_silence_suspended``).
         """
         verified = {
             (s.node_id, s.context)
@@ -1235,6 +1270,21 @@ class EdgeNode:
                     self.disputes.append(
                         (s.node_id, s.item.item_id, ref.node_id, ref.item.item_id)
                     )
+
+    def _silence_suspended(self) -> None:
+        """Turn the pending offers of a source suspended in this round into leads.
+
+        An offer is weighed on arrival, before the round's checks. A source
+        those checks suspend is unverified at once (ADR-0007 s. 8), so what it
+        sent in this same round moves no belief: before 8 December 2026 the
+        report that got a source suspended was still applied at the weight
+        the source had held (ADR-0011 s. 6). Nothing else is weighed again.
+        """
+        self._pending = [
+            o if o.node_id == SELF or self.ledger.is_verified(o.node_id, o.context)
+            else replace(o, weight=Fraction(0))
+            for o in self._pending
+        ]
 
     def _check_against_own_history(
         self, s: _Seen, compare: Callable[[Item, Item], Fraction | None]
@@ -1295,6 +1345,7 @@ class EdgeNode:
     def close_round(self) -> list[Outcome]:
         """Check consistency, aggregate the round's offers and apply the awards."""
         self._check_consistency()
+        self._silence_suspended()
         self._seen = []
         awards, _ = aggregate(self._pending, self._used, self.ledger.policy.cap)
         self._pending = []
