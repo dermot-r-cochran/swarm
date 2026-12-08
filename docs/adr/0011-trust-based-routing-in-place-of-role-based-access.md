@@ -15,10 +15,14 @@ The author, 8 December 2026: *"Replaced a static security architecture and
 role based access with trust based routing"*. Then: *"That being said. I use
 a static website by default, but role based access can get complicated and
 hard to scale."* Then: *"So excess complexity is itself a vulnerability and
-can fail both ways; either too open or too closed."* He asked that the risks
-and the benefits both be considered.
+can fail both ways; either too open or too closed."* And, as the test for
+the design: *"as simple as possible but no simpler than that"* (he gave it
+as a quote from Einstein; the wording is the common paraphrase). He asked
+that the risks and the benefits both be considered.
 
-This record reads those four sentences together as follows. The reading is
+This record reads those sentences together as follows.
+
+The reading is
 Claude's, and the points it turns on are put to the author at the end.
 
 - **Static publishing is the default and stays.** What is meant for anyone
@@ -29,7 +33,9 @@ Claude's, and the points it turns on are put to the author at the end.
   sent to whom), the deciding node makes it from its own record of how a
   source has behaved, never from a role, a list or a network rule.
 - **Complexity is weighed on both sides.** It is the charge against
-  role-based access, and it applies just as much to what replaces it.
+  role-based access, and it applies just as much to what replaces it. A
+  mechanism is kept only if it earns its place, and a safeguard that is
+  needed is not dropped to look simple.
 
 A static security architecture does three jobs with one tool, an assignment
 made in advance by a person. It says who may contribute to what (integrity),
@@ -85,7 +91,7 @@ are three such decisions.
 | --- | --- | --- | --- |
 | **Admit**: whose report bears on a belief, at what weight | is the sender in a role that may write here? | which facets does this belief rely on, and what has this source's behaviour earned on them in this context? | built (`Route`, ADR-0007) |
 | **Ask**: which source a node turns to first for a check or a question | who is the designated authority? | whose record suggests the check is most worth making? Order only, never weight; the lot stays independent (ADR-0008, section 7) | ruled, not built |
-| **Share**: what that is not public a node sends, and to whom | is the reader in a role that may read this? | section 4 | not built; the weakest case |
+| **Share**: what that is not public a node sends, and to whom | is the reader in a role that may read this? | nothing by default: public or kept on the device (section 4) | deliberately not built; the weakest case |
 
 A route names a kind, a context and the facets relied on. It names no
 source, role or group, so nobody holds a place in it and nobody can be given
@@ -121,11 +127,13 @@ section 3 already has it: beliefs, trust and the ledger never cross. The
 middle class, material shared with some and not others, is where role-based
 access lived and grew. It is not given a mechanism by default.
 
-A node that needs the middle class declares a share route in its `Policy`:
-the kind of material and the facets a recipient must have been checked on.
-It fails closed. A relied-on facet that has never been checked means no
+No share mechanism is specified or built now. That is the simplest design
+that drops no safeguard, since keeping material on the device is the safe
+side. If a concrete need for the middle class is shown, it gets a record of
+its own, and that record is bound by one constraint set here: sharing fails
+closed. A facet the share relies on that has never been checked means no
 share, which is stricter than admission, where an unchecked facet neither
-raises nor lowers. No share route is built in.
+raises nor lowers.
 
 ### 5. A static floor may refuse and can never grant
 
@@ -162,8 +170,14 @@ between that key to look after and that exposure.
 
 ### 7. Complexity is counted as a risk, in both directions
 
-The author's principle of 8 December 2026 is taken as a rule for this
+The author's principles of 8 December 2026 are taken as rules for this
 design, not only as the case against the one it replaces.
+
+- **As simple as possible, but no simpler.** Each mechanism here was put to
+  that test. Share routes failed it and are left out (section 4): nothing
+  needs them yet. The refusing floor passed it (section 5): without it
+  there is no answer that holds whatever the evidence. Nothing is added to
+  admission, suspension or the lot, and no floor of ADR-0007 is given up.
 
 - **Both failures are named for every setting.** A role table fails open
   through grants nobody remembers and fails closed by locking out the person
@@ -222,13 +236,13 @@ measured unless a test is named.
 | **No guarantee in advance.** A role table can state "X cannot write Y" before anything happens. Routing states what the record showed. | ADR-0007 section 10's floors; the refusing floor of section 5. | For anything safety-critical the floor is the answer, and it is static. |
 | **Audit and compliance.** A reviewer who expects named roles, least privilege and separation of duties will not find them. | Every admission, check, suspension and revocation is an appended, attributed entry; "why was this heard" is answerable after the fact. | "Who could do this" has no list to read, only records to evaluate. No mapping to any compliance scheme is claimed. |
 | **Availability.** Trust that falls fast can leave a node deaf, and section 6's impersonation can be used to deafen it. | Own observations, static publication, an integrity check where a source matters. | Lifting a suspension needs ground truth, which may be far away. |
-| **Confidentiality.** | Two classes by default; share routes fail closed (section 4). | Where the middle class is truly needed, this design offers less than a role table does, and says so. |
+| **Confidentiality.** | Two classes only: public, or kept on the device (section 4). | Where the middle class is truly needed, this design offers nothing yet, which is less than a role table does, and says so. |
 | **Complexity moved, not removed.** Ten `Policy` fields without defaults, comparators and routes per kind, and one node's settings can be wrong silently. | Section 7; `Policy` refuses settings that change what the mechanism means (ADR-0007's guard). | A setting inside the floors can still be too lax or too strict for its context, and only use will show it. |
 | **A record about a person is personal data, and it is append-only.** | Nothing here. | Consent and erasure are unanswered, as ADR-0009 already states. |
 
 OPINION, from that table: the exchange is a good one for the admit decision,
 which is the one this repository has built and guards. It is unproven for
-the ask decision and weak for the share decision. The design is strongest
+the ask decision and absent for the share decision. The design is strongest
 when most material is either public or kept on the device, and it should
 not be stretched to cover the middle by adding machinery.
 
@@ -281,9 +295,7 @@ is relied on here.
 - Guards to land with the build:
   - a floor entry refuses whatever the source's record, and no call makes a
     floor entry admit, raise or lift anything (section 5);
-  - a share route sends nothing to a recipient with a relied-on facet
-    unchecked, and with no share route declared nothing but a packet of
-    ADR-0006's items leaves the node (section 4);
+  - nothing but a packet of ADR-0006's items leaves a node (section 4);
   - with no verified source in a context, no report is admitted there and no
     belief moves (section 6);
   - the two figures of section 7 are computed from the memory and the ledger
@@ -305,14 +317,16 @@ Sections 1 to 8 are written to the recommended answer in each case.
    (b) Share routes, pluggable, none built in, failing closed on an
    unchecked facet.
    (c) Shared at the recipient's trust weight, as reports are admitted.
-   *Recommended: (b).* (c) treats accuracy as discretion. (a) is the safe
-   default that (b) keeps until a node declares otherwise.
+   *Recommended: (a) for now.* (c) treats accuracy as discretion. (b) is a
+   mechanism nothing needs yet, so by the author's test it waits for a
+   shown need and a record of its own, bound to fail closed (section 4).
 3. **A static floor.**
    (a) None beyond ADR-0007 section 10.
    (b) A pluggable floor that only refuses, none built in.
    (c) A built-in list.
-   *Recommended: (b).* It keeps a hard answer for safety-critical cases
-   without giving anyone standing.
+   *Recommended: (b).* It is the one addition that passes the test: (a) is
+   simpler but leaves no answer that holds whatever the evidence, and (c)
+   builds in a list nobody has asked for.
 4. **A context with no verified source.**
    (a) Hold beliefs, take leads, report that no one is heard.
    (b) Let a node's `Policy` admit unverified reports at a low weight.
@@ -330,4 +344,5 @@ Sections 1 to 8 are written to the recommended answer in each case.
    weight is untouched by ground truth).**
    (a) Computed on request, no limit built in.
    (b) Not provided.
-   *Recommended: (a).*
+   *Recommended: (a).* They are what makes "too open" and "too closed"
+   visible, and they cost no store and no setting.
