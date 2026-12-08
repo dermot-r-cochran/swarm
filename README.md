@@ -58,12 +58,13 @@ where:
 - `episteme/experience.py` – observation-to-revision loop (`tests/test_experience.py`)
 - `episteme/population.py` – population synthesis: cited structure over many holders' positions
   (`tests/test_population.py`)
-- `episteme/edge.py` – the edge node of ADR-0006 and ADR-0007: a hybrid-agent report's
+- `episteme/edge.py` – the edge node of ADR-0006, ADR-0007 and ADR-0011: a hybrid-agent report's
   evidence (never its beliefs) received from a peer, weighted by the receiver's own
   per-context record of the source's behaviour over time and consistency with independent
   data, with audits, self-contradiction and drift checks against a covert node, aggregated
   exactly with each correlated group counted once and capped; never by signatures (an
-  optional integrity check), vouching or a set figure. Reached as `episteme.edge`, not
+  optional integrity check), vouching, a role or a set figure; a floor a person keeps may
+  refuse a context and can never grant. Reached as `episteme.edge`, not
   re-exported from the root (`tests/test_edge.py`)
 - `examples/first_belief.py` – the core flow on one belief, from a fresh install
   (`tests/test_example_first_belief.py::test_first_run_shows_the_flow_and_its_refusals`)

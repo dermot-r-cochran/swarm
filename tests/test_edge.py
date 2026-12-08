@@ -359,9 +359,11 @@ def test_an_impostor_using_an_enrolled_id_is_bounded_by_the_cap_and_by_ground_tr
 def test_no_method_takes_a_figure_a_vouch_or_a_count():
     public = {n for n, _ in inspect.getmembers(en.SourceLedger) if not n.startswith("_")}
     writers = {"enrol", "declare_group", "revoke", "record_ground_truth", "record_consistency",
-               "record_behaviour", "record_timeliness", "attach_verifier", "close"}
+               "record_behaviour", "record_timeliness", "attach_verifier", "close",
+               "refuse", "lift_refusal"}  # the floor of ADR-0011 s. 5 names a context
     readers = {"entries", "is_enrolled", "is_revoked", "verifier", "awaits_verifier",
-               "is_verified", "trust", "weight", "group", "facet", "facets"}
+               "is_verified", "trust", "weight", "group", "facet", "facets",
+               "is_refused", "refusals", "heard_in", "ground_truth_passed"}
     assert public == writers | readers
     for name in writers:
         params = set(inspect.signature(getattr(en.SourceLedger, name)).parameters)
@@ -1131,3 +1133,175 @@ def test_a_known_name_on_another_channel_is_another_source():
     assert hub.close_round() == []
     assert hub.memory.get_belief(belief_id).confidence == before
     assert hub.ledger.is_verified(wired, KIND) and _findings(hub, wired) == []
+
+
+def test_the_floor_refuses_whatever_the_record_and_can_never_grant(tmp_path):
+    """ADR-0011 section 5. A refusal a person makes holds whatever a source's
+    record: no run of passed checks lifts it and no restart does. It only
+    refuses: it changes no record, and the node's own observations still
+    count. Lifting it is a person's appended entry, and gives a source
+    exactly what its record already allowed, never more."""
+    hub, belief_id = _hub(["edge-a"])
+    for _ in range(20):
+        hub.ledger.record_ground_truth("edge-a", KIND, correct=True, against="meter")
+    earned = hub.ledger.weight("edge-a", KIND)
+    hub.ledger.refuse(KIND, reason="a named safety limit: local readings only")
+    assert hub.ledger.weight("edge-a", KIND) == earned  # the record is untouched
+    hub.receive(_packet("edge-a", _distinct_report("first")))
+    (outcome,) = hub.close_round()
+    assert outcome.applied == 0 and outcome.reason == en.REFUSED_BY_FLOOR
+    assert hub.memory.get_revisions(belief_id) == []
+    hub.ledger.record_ground_truth("edge-a", KIND, correct=True, against="meter")
+    assert hub.ledger.is_refused(KIND) and hub.ledger.heard_in(KIND) == ()
+    assert hub.ledger.is_refused(f"{KIND}@site-1")  # a kind covers its narrowings
+    assert not hub.ledger.is_refused("another.kind")
+    hub.observe_own(REPORT)  # the node's own observation is no source's report
+    (own,) = hub.close_round()
+    assert own.node_id == en.SELF and own.revised
+    # Nothing a person can call makes the floor admit or raise anything.
+    for name in ("refuse", "lift_refusal"):
+        assert set(inspect.signature(getattr(en.SourceLedger, name)).parameters) == {
+            "self", "context", "reason"}
+    with pytest.raises(ValueError, match="already refused"):
+        hub.ledger.refuse(KIND, reason="again")
+    with pytest.raises(ValueError, match="names a context"):
+        hub.ledger.refuse(" ", reason="nothing")
+    with pytest.raises(ValueError, match="needs a reason"):
+        hub.ledger.lift_refusal(KIND, reason=" ")
+    earned = hub.ledger.weight("edge-a", KIND)
+    hub.ledger.lift_refusal(KIND, reason="the limit was withdrawn")
+    with pytest.raises(ValueError, match="not refused"):
+        hub.ledger.lift_refusal(KIND, reason="again")
+    assert hub.ledger.refusals == () and hub.ledger.weight("edge-a", KIND) == earned
+    hub.receive(_packet("edge-a", _distinct_report("second")))
+    assert [o.offered for o in hub.close_round()] == [earned]
+    # A refusal is an entry in the record, so a restart does not lift it.
+    path = tmp_path / "ledger.db"
+    ledger = en.SourceLedger(POLICY, path)
+    ledger.refuse(f"{KIND}@site-1", reason="test")
+    ledger.close()
+    ledger = en.SourceLedger(POLICY, path)
+    assert ledger.refusals == (f"{KIND}@site-1",) and not ledger.is_refused(KIND)
+    ledger.close()
+
+
+def test_with_no_verified_source_nothing_is_admitted_and_the_node_says_so():
+    """ADR-0011 sections 6 and 7. A node hearing no one in a context admits
+    nothing there, keeps its beliefs where they are, and can say that it is
+    unheard: the too-closed failure made visible."""
+    hub, belief_id = _hub(["edge-a", "edge-b"], verified=False)
+    assert hub.hearing() == en.Hearing(unheard=(KIND,), refused=(), admitted=Fraction(0),
+                                       untouched=Fraction(0))
+    for n in ("edge-a", "edge-b"):
+        hub.receive(_packet(n, _distinct_report(n)))
+    assert all(o.applied == 0 for o in hub.close_round())
+    assert hub.memory.get_revisions(belief_id) == []
+    hub.ledger.record_ground_truth("edge-a", KIND, correct=True, against="meter")
+    assert hub.hearing().unheard == ()
+    hub.ledger.revoke("edge-a", reason="lost")
+    assert hub.hearing().unheard == (KIND,)  # a revoked source is not heard
+    hub.ledger.refuse(KIND, reason="test")
+    assert hub.hearing().unheard == hub.hearing().refused == (KIND,)
+
+
+def test_admitted_weight_no_ground_truth_has_touched_is_visible_and_kept_in_no_store():
+    """ADR-0011 section 7, the too-open failure made visible. A source verified
+    only by agreeing with the node's own data has never met ground truth, and
+    what is admitted from it is counted as untouched until it has. The figure
+    is read from the memory and the ledger, so a second node over the same
+    two stores gives the same answer, and it has no limit built in."""
+    hub, belief_id = _hub(["edge-a"], verified=False)
+    hub.observe_own(REPORT)
+    hub.receive(_packet("edge-a"))
+    hub.close_round()  # agreement with the node's own data verifies edge-a
+    hub.receive(_packet("edge-a", _distinct_report("second")))
+    (outcome,) = hub.close_round()
+    assert outcome.revised and outcome.applied > 0
+    heard = hub.hearing()
+    assert heard.unheard == () and heard.admitted == heard.untouched
+    assert heard.admitted == Fraction(float(outcome.applied))  # the own item is not a source's
+    hub.ledger.record_ground_truth("edge-a", KIND, correct=True, against="meter")
+    assert hub.hearing() == dataclasses.replace(heard, untouched=Fraction(0))
+    again = en.EdgeNode("hub", hub.memory, hub.ledger, hub.routes)
+    assert again.hearing() == hub.hearing()
+    assert [f.name for f in dataclasses.fields(en.Hearing)] == [
+        "unheard", "refused", "admitted", "untouched"]
+    assert hub.memory.get_belief(belief_id) is not None
+
+
+MODEL = "model.estimate"
+
+
+def _model_hub():
+    """A node that has declared a kind of model output: a route and a comparator, no more."""
+    ledger = en.SourceLedger(POLICY)
+    for copy in ("model-a", "model-b"):
+        ledger.enrol(en.source_id(copy, "uplink"), reason="a remote model")
+    ledger.declare_group("one model", [en.source_id("model-a", "uplink"),
+                                       en.source_id("model-b", "uplink")], reason="copies")
+    memory = EpistemicMemory()
+    _OPEN.append(memory)
+    belief = Belief("p95 regressed", BeliefType.THEORY, 0.5, "checkout")
+    memory.add_belief(belief)
+    hub = en.EdgeNode("hub", memory, ledger,
+                      [en.Route(KIND, belief.id, en.p95_rose),
+                       en.Route(MODEL, belief.id, en.p95_rose)],
+                      comparators={KIND: CHECK.degree, MODEL: CHECK.degree},
+                      audit_salt=b"test")
+    return hub, belief.id
+
+
+def _answer(name, n, change, hypotheses=()):
+    item = en.Item(f"answer:{name}:{n}", MODEL, f"estimate {n}", {"p95_change_pct": change})
+    return en.Packet(name, "t", (item,), tuple(hypotheses), ())
+
+
+def test_a_remote_model_is_a_source_like_any_other():
+    """ADR-0011 section 10. A remote model is named by what it says and the
+    channel it is heard on, never by an endpoint or a key. A kind of its
+    output a node declares is a lead until the node's own check verifies it;
+    copies of one model are one group and count once; what it proposes is a
+    claim; a contradiction suspends it and moves nothing; and the node's own
+    observations go on counting with the model silent."""
+    hub, belief_id = _model_hub()
+    a, b = en.source_id("model-a", "uplink"), en.source_id("model-b", "uplink")
+    assert hub.receive(_answer("model-a", 1, 40.0, ["the deploy caused it"]), channel="uplink")
+    assert not hub.receive(_answer("model-a", 1, 40.0))  # the name alone is nobody
+    (lead,) = hub.close_round()
+    assert lead.applied == 0 and hub.memory.get_revisions(belief_id) == []
+    assert [c.text for c in hub.claims] == ["the deploy caused it"]  # a claim, never a belief
+    assert hub.hearing().unheard == (KIND, MODEL)
+    for source in (a, b):  # the node's own check, the only way in
+        hub.ledger.record_ground_truth(source, MODEL, correct=True, against="the node's rule")
+    hub.receive(_answer("model-a", 2, 40.0), channel="uplink")
+    hub.receive(_answer("model-b", 2, 41.0), channel="uplink")
+    applied = sorted(o.applied for o in hub.close_round())
+    assert applied == [Fraction(0), ONE_PASS]  # two copies, one voice
+    before = hub.memory.get_belief(belief_id).confidence
+    hub.receive(_answer("model-a", 3, -30.0), channel="uplink")  # it turns
+    (turned,) = hub.close_round()
+    assert turned.applied == 0 and not hub.ledger.is_verified(a, MODEL)
+    assert hub.memory.get_belief(belief_id).confidence == before
+    assert hub.review == [belief_id]
+    hub.ledger.record_ground_truth(b, MODEL, correct=False, against="the node's rule")
+    assert hub.hearing().unheard == (KIND, MODEL)
+    hub.observe_own(REPORT)  # with the model silent the node still does its work
+    (own,) = hub.close_round()
+    assert own.node_id == en.SELF and own.revised
+
+
+def test_the_edge_module_sends_nothing_and_opens_no_listener():
+    """ADR-0011 section 4: confidentiality rests on material not moving. The
+    module builds packets and reads them; it imports nothing that could send
+    one or accept one, so what leaves a device is a caller's deliberate act,
+    and all a packet can carry is ADR-0006's items, proposals and unknowns
+    (``test_packet_carries_evidence_proposals_and_unknowns_but_no_actions_or_beliefs``)."""
+    imported = set()
+    for node in ast.walk(ast.parse(inspect.getsource(en))):
+        if isinstance(node, ast.Import):
+            imported |= {a.name.split(".")[0] for a in node.names}
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            imported.add(node.module.split(".")[0])
+    assert imported == {"__future__", "collections", "dataclasses", "episteme", "fractions",
+                        "hashlib", "hmac", "json", "os", "pathlib", "sqlite3", "types",
+                        "typing"}

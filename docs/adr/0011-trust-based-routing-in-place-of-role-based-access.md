@@ -1,6 +1,7 @@
 # ADR-0011: Trust-based routing takes the place of role-based access, and what is public is published statically
 
-- **Status:** Proposed
+- **Status:** Accepted (built 8 December 2026 on the author's rulings and
+  his "Yes" to the build that day; see *Consequences*)
 - **Date:** 2026-12-08
 - **Depends on:** ADR-0007 (Accepted, 23 November 2026), and ADR-0008,
   ADR-0009 and ADR-0010 (all Proposed).
@@ -47,7 +48,9 @@ who may read what (confidentiality), and who may administer (authority).
 Network rules add a fourth: who may connect at all. This record takes each
 job in turn, because trust-based routing answers them unequally.
 
-The following are FACT about the code as it stands (`main` at #61):
+The following were FACT about the code when this record was written (`main`
+at #61, with the change of #62 where a bullet says so). What was built
+afterwards is in *Consequences*:
 
 - Nothing in `episteme` holds a role. The only labels a person can attach to
   a source are the free-text reason it was enrolled and a correlation group,
@@ -167,9 +170,12 @@ is why it waits.
 
 Routing on a record gives bounds that hold on the evidence so far. Some
 refusals should hold whatever the evidence. A node may therefore keep a
-floor: a short, hand-kept list of refusals by kind of item, context or
-action (for example, that no report from the network is ever taken as
-ground truth for a named safety limit).
+floor: a short, hand-kept list of contexts in which no source's report is
+admitted, each a kind of observation or a kind narrowed as a route narrows
+it (for example, the readings behind a named safety limit, which the node
+takes only from its own instruments). A refused kind covers every narrowing
+of it. The node's own observations are not a source's reports and still
+count.
 
 - **It only refuses.** No entry admits anything, raises a weight or lifts a
   suspension, so the floor cannot become a role table by another name.
@@ -230,10 +236,11 @@ design, not only as the case against the one it replaces.
   who needs in. A `Policy` fails open through an audit rate set too low, a
   comparator too lax or a context drawn too wide, and fails closed when
   every source is suspended and the node is deaf.
-- **Both failures are made visible.** A node can report, computed when asked
-  for and kept in no new store (ADR-0008, section 5), how much it is not
-  hearing (contexts with no verified source) and how much it has admitted
-  that no ground truth has yet touched. Neither figure has a built-in
+- **Both failures are made visible.** A node can report (`EdgeNode.hearing`),
+  computed when asked for and kept in no new store (ADR-0008, section 5),
+  how much it is not hearing (contexts of its routes in which no source
+  would be admitted now) and how much weight it has admitted from sources
+  that no ground-truth check has yet found right in that context. Neither figure has a built-in
   limit; they exist so that a drift toward either side is seen.
 - **Every admission can be explained from one node's own ledger.** If
   answering "why was this heard, and that not" needs more than the appended
@@ -401,36 +408,58 @@ is relied on here.
 
 ## Consequences
 
-- Nothing in `episteme` changes on acceptance alone. As ADR-0008 to ADR-0010
-  do, the record stays Proposed until what it adds is built. That is the
-  repository's convention, not a ruling.
-- Built with this record, on the author's word of 8 December 2026: a source
-  suspended in a round is silenced in that round, and a source may be a name
-  with a channel (section 6). `EdgeNode.receive` gains an optional
-  `channel`; `episteme.edge.source_id` joins the two. No setting is added
-  and nothing changes for a node that states no channel, except that a
-  packet whose name is shaped like a name with a channel is refused.
-- Tests in `tests/test_edge.py`:
+- Accepted on 8 December 2026. The author ruled on every open point that
+  day ("Yes, as recommended"), approved the record (#62), and said "Yes" to
+  building the rest, which is done in the same change as this line. That
+  follows the repository's convention that a record is accepted once its
+  code and guards exist. ADR-0008, ADR-0009 and ADR-0010, which this record
+  leans on, stay Proposed until their own builds; nothing built here needs
+  theirs.
+- What was built, all in `episteme/edge.py`, with no new setting in
+  `Policy`:
+  - a source suspended in a round is silenced in that round, and a source
+    may be a name with a channel: `EdgeNode.receive` takes an optional
+    `channel` and `source_id` joins the two (section 6; #62);
+  - the floor: `SourceLedger.refuse` and `lift_refusal`, each an appended
+    entry with a reason, and `is_refused` (section 5);
+  - the two figures: `EdgeNode.hearing`, read from the routes, the ledger
+    and the memory when asked for (section 7).
+  Nothing was built for section 10, because a declared kind of model output
+  needs only what any report needs: a route and a comparator. Nothing was
+  built for sharing (section 4), deliberately. The ask decision of section
+  2 belongs to ADR-0008 section 7 and waits for that build.
+- Its guards are in `tests/test_edge.py`, one for each:
   - a route has nowhere to name a source, a role or a list, and the label a
     source was enrolled under changes nothing admitted from it (section 2):
     `test_a_route_names_what_a_belief_relies_on_and_never_who_may_send`;
-  - a report that gets its source suspended moves no belief, with or without
-    an integrity check the forger can pass (sections 6 and 9):
+  - the module sends nothing and opens no listener, so nothing leaves a
+    device but a packet a caller chose to send (section 4):
+    `test_the_edge_module_sends_nothing_and_opens_no_listener`;
+  - a refusal holds whatever the source's record, changes no record,
+    survives a restart, and no call makes the floor admit or raise anything
+    (section 5):
+    `test_the_floor_refuses_whatever_the_record_and_can_never_grant`;
+  - a report that gets its source suspended moves no belief, with or
+    without an integrity check the forger can pass (sections 6 and 9):
     `test_a_report_that_gets_its_source_suspended_moves_no_belief`;
   - a known name on another channel is another source and can neither spend
     nor suspend the first (section 6):
-    `test_a_known_name_on_another_channel_is_another_source`.
-- Guards to land with the build:
-  - a floor entry refuses whatever the source's record, and no call makes a
-    floor entry admit, raise or lift anything (section 5);
-  - nothing but a packet of ADR-0006's items leaves a node (section 4);
-  - a kind of model output declared with a route is admitted at no weight
-    until the node's own check verifies it, and copies of one model in one
-    group count once (section 10);
-  - with no verified source in a context, no report is admitted there and no
-    belief moves (section 6);
-  - the two figures of section 7 are computed from the memory and the ledger
-    and add no store.
+    `test_a_known_name_on_another_channel_is_another_source`;
+  - with no verified source in a context nothing is admitted there, no
+    belief moves, and the node reports the context as unheard (sections 6
+    and 7):
+    `test_with_no_verified_source_nothing_is_admitted_and_the_node_says_so`;
+  - admitted weight that no ground truth has touched is visible, and is
+    read from the two stores and kept in no other (section 7):
+    `test_admitted_weight_no_ground_truth_has_touched_is_visible_and_kept_in_no_store`;
+  - a remote model's declared output is a lead until the node's own check
+    verifies it, copies of one model count once, what it proposes is a
+    claim, a contradiction suspends it and moves nothing, and the node's
+    own observations go on counting with it silent (section 10):
+    `test_a_remote_model_is_a_source_like_any_other`.
+- Not guarded, because they are habits and not mechanisms: *publish later*
+  and *hold less* (section 4), and what a caller puts into a prompt
+  (section 10). No test can hold them.
 - Settled by the author, 8 December 2026 ("Yes, as recommended"), on every
   point this record first left open; the last section states them.
 - Its wording was chosen by Claude on 8 December 2026 to carry the author's

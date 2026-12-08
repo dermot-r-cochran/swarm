@@ -6,9 +6,10 @@
 - **Amended by:** ADR-0010 (Proposed, 6 December 2026): a node may record an
   unknown source itself, so section 1's enrolment by hand is no longer
   required once it is built.
-- **Built on by:** ADR-0011 (Proposed, 8 December 2026): a source suspended
-  in a round is silenced in that round, as section 8's "at once" requires,
-  and a source may be a name together with the channel it arrives by.
+- **Built on by:** ADR-0011 (Accepted, 8 December 2026): a source suspended
+  in a round is silenced in that round, as section 8's "at once" requires;
+  a source may be a name together with the channel it arrives by; and a
+  node may keep a floor of contexts it refuses whatever a source's record.
 
 ## Context
 
