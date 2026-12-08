@@ -1057,3 +1057,47 @@ def test_a_record_the_policy_cannot_read_is_refused_on_open(tmp_path):
                                                    "self-contradiction": "candour"})
     with pytest.raises(ValueError, match="'honesty'"):
         en.SourceLedger(renamed, path)
+
+
+# --- ADR-0011 (Proposed): trust-based routing in place of role-based access --
+
+
+def test_a_route_names_what_a_belief_relies_on_and_never_who_may_send():
+    """ADR-0011 section 2: a route names a kind, a belief and the facets the
+    belief relies on. It has nowhere to name a source, a role or a list, and
+    the only label a person can attach to a source, the reason it was
+    enrolled, changes nothing that is admitted from it."""
+    assert {f.name for f in dataclasses.fields(en.Route)} == {
+        "kind", "belief_id", "direction", "context", "relies_on"}
+    ledger = en.SourceLedger(POLICY)
+    ledger.enrol("edge-a", reason="administrator, full access")
+    ledger.enrol("edge-b", reason="guest, read only")
+    for node in ("edge-a", "edge-b"):
+        assert ledger.weight(node, KIND) == 0  # a label alone is heard by nobody
+        ledger.record_ground_truth(node, KIND, correct=True, against="meter")
+    assert ledger.weight("edge-a", KIND) == ledger.weight("edge-b", KIND) == ONE_PASS
+    assert ledger.facets("edge-a", KIND) == ledger.facets("edge-b", KIND)
+
+
+def test_a_name_with_no_verifier_can_be_spent_and_suspended_by_whoever_claims_it():
+    """ADR-0011 section 6, a limit stated as FACT and not a property wanted: a
+    name is a claim (ADR-0007 section 1), so where no integrity check is
+    enrolled, anyone who reaches the node can send a report under a verified
+    source's name. It is admitted once at that source's weight, within the
+    caps, and if it contradicts what the source said the source is suspended
+    until a ground-truth check, with the belief listed for review. Where a
+    verifier is enrolled the same packet is refused whole and nothing moves."""
+    for signed in (False, True):
+        hub, belief_id = _hub(["edge-a"], signed=signed)
+        assert hub.receive(_packet("edge-a", _distinct_report("first"), signed=signed))
+        hub.close_round()
+        before = hub.memory.get_belief(belief_id).confidence
+        forged = en.packet_from_report(  # sent by someone else, with no key
+            "edge-a", None, _distinct_report("second", p95_change=-30.0), sent_at="t")
+        assert hub.receive(forged) is (not signed)
+        hub.close_round()
+        after = hub.memory.get_belief(belief_id).confidence
+        assert (after == before) is signed and after <= before
+        assert hub.ledger.is_verified("edge-a", KIND) is signed
+        assert _findings(hub, "edge-a") == ([] if signed else ["self-contradiction"])
+        assert hub.review == ([] if signed else [belief_id])
